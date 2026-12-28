@@ -48,7 +48,7 @@ Run `python3 demo.py` to start both apps with synthetic data and temporary state
 
 ## Make it yours
 
-The included setup reflects the author's homelab and is meant as a template. Adapt it to fit what you need.
+This is just what I run for my own homelab. Treat it as a template, keep what works for you, and swap out the rest for whatever you need.
 
 Use the Settings pages for initial setup. Edit the files below when you need repeatable or service-level configuration.
 
