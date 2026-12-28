@@ -1,8 +1,6 @@
 # Homelab Dashboard
 
-Homelab Dashboard is a pair of self-hosted web apps for following GitHub agent
-work and checking the services and machines in a homelab. Both apps run on
-Python 3.11 or later using the standard library, with no frontend build step.
+A customizable, self-hosted homelab dashboard template for bringing service health, hosts, costs, and GitHub agent work into one place. It runs from a Python checkout with no frontend build step, so you can start with the included example and adapt the services, hosts, widgets, labels, and layout to your own homelab.
 
 ![Homelab overview showing host metrics, service checks, spending, and agent activity](docs/images/overview.png)
 
@@ -19,16 +17,15 @@ Python 3.11 or later using the standard library, with no frontend build step.
 
 </details>
 
-## What you get
+## What is included
 
-- **Agents dashboard** shows what the GitHub agent loop is doing, what finished,
-  and what needs attention. Optional connections add live sessions, model
-  management, estimated costs, and subscription usage limits.
-- **Homelab overview** brings service checks, tailnet peers, Proxmox guests,
-  spending, and a summary of agent work into one view. It can read from the
-  agents dashboard when both are installed. Each app can run on its own.
+- **Agents Dashboard** shows agent runs, drafts, escalations, model management, estimated costs, and supported account usage limits. The GitHub agent loop and external services are optional.
+- **Homelab Overview** combines service checks, Tailscale peers, Proxmox guests, spending, and agent activity. It can read from Agents Dashboard, or run independently.
+- Both apps use Python 3.11+ and the standard library. The included configuration reflects one homelab as a reference example, not a required setup.
 
-## Five-minute quick start
+## Quick start
+
+Prerequisites are Python 3.11 or newer and a local checkout. There are no third-party Python packages or frontend build tools required.
 
 ```sh
 git clone https://github.com/rohitp30/homelab-dashboard.git "$HOME/homelab-dashboard"
@@ -36,122 +33,74 @@ cd "$HOME/homelab-dashboard"
 python3 dashboard.py
 ```
 
-If you're cloning a fork, use its HTTPS clone URL since the repository name may differ.
-
 1. Open [http://127.0.0.1:8790/](http://127.0.0.1:8790/).
-2. Open the admin token file shown at startup. It is
-   `~/.config/homelab-dashboard/admin.token` with the default configuration.
-   Paste the token into the sign-in form.
-3. Open **Settings**. Save only the integrations you intend to use. **Today**
-   shows the remaining steps for setting up the optional GitHub agent loop.
-4. To start the overview, open another terminal in the same checkout and run
-   `python3 overview/overview.py`. Open [http://127.0.0.1:8792/](http://127.0.0.1:8792/)
-   and use the admin token from the path printed for that app. Open **Settings**
-   to connect sources and **Settings → Hosts** to add hosts.
+2. Read the admin token from the path printed at startup. The default path is `~/.config/homelab-dashboard/admin.token`.
+3. Sign in, open **Settings**, and save only the integrations you use. **Today** lists the remaining setup steps for the optional GitHub agent loop.
+4. Start the overview in another terminal when you want it:
 
-To try both apps with invented runs, hosts, and costs, run `python3 demo.py`
-and open the two loopback URLs printed at startup. Sign in to Agents with the
-demo admin token file named in the startup output. The demo uses temporary
-state and local fixtures. Stop it with Ctrl+C.
+   ```sh
+   python3 overview/overview.py
+   ```
+
+   Open [http://127.0.0.1:8792/](http://127.0.0.1:8792/) and use the admin token path printed for that app. Configure connections in **Settings** and hosts in **Settings → Hosts**.
+
+To explore the interface without external services, run `python3 demo.py`. It starts both apps with synthetic data, temporary state, and the loopback URLs printed at startup. Stop it with Ctrl+C. Demo ports are separate from the normal 8790 and 8792 listeners.
+
+## Make it yours
+
+Start with the included settings UI, then use the files below when you need repeatable or service-level configuration.
+
+- **Connections and access**. Configure Agents Dashboard integrations under **Settings**, including Tailscale, Aperture, Azure Foundry, Poke notifications, GitHub, and agent roles. Configure Overview sources under **Settings**, including Tailscale, Proxmox, Checkmk, Aperture, Azure costs, service status, Agents Dashboard, and access policy. The complete key lists are in [deploy/env.example](deploy/env.example) and [overview/deploy/env.example](overview/deploy/env.example).
+- **Environment file**. Dashboard Settings writes `KEY=value` entries to `~/.config/homelab-dashboard/env` with mode 0600. Set `HOMELAB_ENV_FILE` before startup to use another location. Values supplied directly by the process environment remain read-only in Settings.
+- **Hosts and network map**. Edit hosts in **Settings → Hosts**, or create `topology.json` beside the settings file using [overview/topology.example.json](overview/topology.example.json) as a starting point. Set `OV_TOPOLOGY` for a different path. Hosts support labels, roles, Tailscale names, TCP probes, Checkmk names, Proxmox guests, featured pages, map visibility, positions, and edges.
+- **Account labels**. Set **Settings → AI agents → Subscription account aliases** or `DASH_ACCOUNT_ALIASES` to map the part of an email before `@` to a display label.
+- **Branding and layout**. The UI is served directly from the repository. Edit [index.html](index.html), [overview/index.html](overview/index.html), and the related files under [overview/ui](overview/ui) to tailor labels, cards, navigation, and presentation.
+- **Agent loop**. Follow [agent/README.md](agent/README.md) to choose repositories, roles, harnesses, models, and posting behavior. Keep draft mode enabled while adapting the trust settings.
+
+Leave unused integration values empty. Keep credentials in the environment file or Settings instead of committing them.
+
+## Architecture and project structure
+
+- `dashboard.py` starts Agents Dashboard on `127.0.0.1:8790` by default.
+- `overview/overview.py` starts Homelab Overview on `127.0.0.1:8792` by default.
+- `models_service.py` is an optional Azure Foundry service on `127.0.0.1:8791`.
+- `settings.py` provides shared file-backed settings, access control, secrets, and topology paths.
+- `index.html`, `overview/index.html`, and `overview/ui/` contain the no-build browser interfaces.
+- `agent/` contains the optional GitHub polling and draft workflow.
+- `deploy/` and `overview/deploy/` contain environment examples, systemd units, and the access-policy sync helper.
+- `demo.py` runs both apps against local synthetic fixtures.
 
 ## Optional integrations
 
+The included reference setup uses some or all of these integrations. Each is optional.
+
 ### Tailscale
 
-On the agents dashboard host, sign in to Tailscale and keep the dashboard
-bound to loopback. In **Settings → Access**, set **Owner login** to the login
-shown in the Tailscale admin console. On the dashboard host, run:
+Keep the dashboard bound to loopback and publish it with Tailscale Serve or a trusted proxy. In **Settings → Access**, set the owner login and enable **Trust Tailscale identity headers** only when Serve or the proxy is the only path to the listener. Any program on the dashboard host can fake these headers. If you lose access, use the loopback URL and the admin token file.
 
 ```sh
 tailscale serve --bg http://127.0.0.1:8790
 tailscale serve status
-```
-
-Once Serve or a trusted proxy is the only path to the listener, enable
-**Trust Tailscale identity headers** in **Settings → Access**
-(`DASH_TRUST_TAILSCALE_HEADERS`). Any program on the dashboard host can fake
-these headers. If you lose access, open the dashboard directly on its
-loopback address and use the admin token file named in the startup output.
-
-Open the HTTPS address printed by Serve. Your tailnet's access rules determine
-who can reach that address. Set **Public URL** to that address if you use
-dashboard notifications. To serve the overview through the same node, use a
-separate HTTPS port and configure its owner logins as described in the
-overview Settings. Enable **Discover Tailscale devices** there to show peers.
-For an overview listening on its default port:
-
-```sh
 tailscale serve --bg --https=8443 http://127.0.0.1:8792
 ```
-[Tailscale Serve reference](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
-### Aperture
+The tailnet access rules control who can reach the published URLs. Set **Public URL** when notifications need a browser address. See the [Tailscale Serve reference](https://tailscale.com/docs/reference/tailscale-cli/serve).
 
-In the agents dashboard, enter your Aperture API base URL under
-**Settings → Aperture**. The request comes from the dashboard host, so grant
-that machine's Tailscale identity the needed Aperture access. Set the optional
-Aperture login filter to restrict which sessions are used for agent cost
-estimates. Save the endpoint before using **Test connection**. In the overview,
-enter the Aperture admin base URL and any required token under
-**Settings → Aperture**.
+### Aperture, Azure Foundry, and models service
 
-### Azure Foundry
+Enter the relevant Aperture URL in Agents Dashboard or Overview Settings. For Azure Foundry, configure the subscription, resource group, and account in Agents Dashboard Settings. The optional [models service setup](deploy/models-svc/SETUP.md) keeps Foundry credentials in a separate process or host. Its default local port is 8791.
 
-Install Azure CLI on the machine making Foundry calls. Sign in there with an
-Azure identity scoped to the Foundry resource. In **Settings → Azure Foundry**,
-enter the subscription, resource group, and account name from the Azure portal.
-If you use Aperture with Foundry, enter its provider name for the resource.
-The **Models** page reads the configured resource and can create or remove
-model deployments if the Azure identity has permission. A separate
-[models service](deploy/models-svc/SETUP.md) is optional. To use it, save its URL
-and token under **Azure Foundry**. Azure billing in the overview is a separate
-optional connection described in the [overview guide](overview/README.md).
+### Proxmox and monitoring sources
 
-### Proxmox and the overview
+Use a read-only Proxmox API token with the `PVEAuditor` role, then configure Proxmox in Overview Settings. Overview can also read Tailscale discovery, Checkmk, Azure costs, a service status board, an Agents Dashboard endpoint, and a GitHub-backed access-policy snapshot. The detailed source behavior and TLS settings are in the [overview guide](overview/README.md).
 
-Make a read-only API token with the access needed to list hosts and guests,
-such as `PVEAuditor` on the relevant scope. In the overview, enter the web
-interface URL and token under **Settings → Proxmox**, then save and test the
-connection. Under **Settings → Hosts**, select discovered devices or add
-hosts manually. The optional
-[example topology](overview/topology.example.json) shows the file format.
-Save a file as `topology.json` beside the settings file to start with a
-hand-written layout. See the [overview guide](overview/README.md) for service
-checks, TLS settings, and the optional agents dashboard endpoint.
+### GitHub agent loop
 
-### Orchestrator and OpenCode
-
-The optional GitHub loop needs GitHub CLI signed in on its host and an
-OpenCode installation with the provided profiles. Use the
-[GitHub agent loop guide](agent/README.md) to install the profiles and timer.
-In dashboard settings, choose the read, write, and swarm roles and add an
-explicit repository. Start in draft mode. The read role uses OpenCode.
-The local OpenCode runner can run without Orchestrator. To see live
-Orchestrator sessions, start Orchestrator on the dashboard host, sign in to
-the accounts you want to use, and select the Orchestrator runner under
-**Settings**. Set a model and, where applicable, an account and effort for
-each role. The usage limits view shows limits for supported signed-in
-Orchestrator accounts.
-
-To customize the labels shown on the overview's **Spend** page, open
-**Settings → AI agents** in the agents dashboard and enter a JSON object
-under **Subscription account aliases**. Each key is the part of an email
-address before `@`, matched case-insensitively. You can also set
-`DASH_ACCOUNT_ALIASES` in the settings file:
-
-```dotenv
-DASH_ACCOUNT_ALIASES='{"demo-builder":"Build account","demo-reviewer":"Review account"}'
-```
-
-`demo-builder@example.com` appears as **Build account**. An account without
-a matching alias uses its email local part, or a plan label when no email is
-available. Labels can be visible to dashboard readers.
+The optional loop uses GitHub CLI and OpenCode profiles to poll selected repositories, save drafts, and optionally publish after review. Configure trusted users, repositories, roles, and posting in the dashboard and [agent loop guide](agent/README.md). A write agent can execute code under its service account, so keep repository access and auto-posting restricted.
 
 ## Run as systemd user services
 
-The templates below assume the checkout is at `~/homelab-dashboard` and
-`/usr/bin/python3` is Python 3.11 or later. Stop any foreground copy first.
-Run from the repository root:
+The templates assume the checkout is `~/homelab-dashboard` and `/usr/bin/python3` is Python 3.11 or newer. Stop foreground copies first.
 
 ```sh
 install -Dm644 deploy/gh-agent-dashboard.service \
@@ -161,8 +110,7 @@ systemctl --user enable --now gh-agent-dashboard.service
 journalctl --user -u gh-agent-dashboard.service -n 30
 ```
 
-Both templates load `~/.config/homelab-dashboard/env`. Install the overview
-unit with an override pointing to this checkout:
+Install the overview unit with a drop-in that points to this checkout:
 
 ```sh
 install -Dm644 overview/deploy/homelab-overview.service \
@@ -178,70 +126,19 @@ systemctl --user enable --now homelab-overview.service
 journalctl --user -u homelab-overview.service -n 30
 ```
 
-Install the optional GitHub polling timer separately using the
-[agent loop guide](agent/README.md).
-
-## Configuration reference
-
-See [deploy/env.example](deploy/env.example) for the agents dashboard and
-models service keys. Dashboard Settings saves `KEY=value` entries in
-`~/.config/homelab-dashboard/env`, with mode 0600. Set `HOMELAB_ENV_FILE`
-before startup to use another location. Process environment values generally
-take precedence and appear read-only in Settings. Values loaded from the same
-file at startup can be updated there. Restart the service after changing a
-setting marked as requiring a restart. Keep executable paths in the process
-environment.
-
-See [overview/deploy/env.example](overview/deploy/env.example) for the
-overview keys. Both apps share the settings file by default. The overview
-keeps the network map in `topology.json` next to it. Use `OV_TOPOLOGY` for a
-different file. Leave unused integration values empty.
-
-### Poke notifications
-
-Save a Poke API key under **Settings → Notifications**. In **Webhooks → Poke**,
-turn on **Send notifications to Poke** and choose the events to forward.
-Poke receives the titles, text, and links for enabled events. Agent escalations
-always appear under **Today** and have a separate Poke toggle. Existing
-installs with a saved notification file keep their previous choices.
+Install the optional GitHub polling timer separately using [agent/README.md](agent/README.md).
 
 ## Access and security
 
-Both dashboards listen on loopback by default and ignore Tailscale identity
-headers until explicitly enabled. With header trust enabled and an owner login
-configured, the agents app accepts other authenticated tailnet users as readers.
-The overview accepts only its configured owner logins. In both apps, an
-admin-token session can manage settings. Allowing a proxy IP permits it to
-reach the agents listener. Server-to-server overview reads use the separate
-read-only service token (`OV_AGENTS_TOKEN` on a separate host).
+Both dashboards listen on loopback by default and ignore Tailscale identity headers until explicitly enabled. An admin-token session can manage settings. Keep the admin token, environment file, service tokens, and webhook credentials private. Use HTTPS for remote integrations that receive credentials. Loopback HTTP is suitable for same-host services.
 
-The agents dashboard stores its admin token next to the settings file. Keep
-both files private. The browser sees whether a stored secret is set. Owner
-writes require a same-origin request with a CSRF token. Settings changes
-record the affected key names in the audit log. Changing a saved endpoint
-clears its associated stored credential unless you re-enter it as part of
-the same save.
+The **Allow credentials over insecure HTTP** setting (`DASH_ALLOW_INSECURE_HTTP`) is a compatibility option that can expose credentials and authenticated request data to anyone on the network path. Keep both web apps, the models service, and webhook endpoints off the public internet. Use Tailscale Serve with restrictive tailnet rules. A write agent runs code under its service account, and the GitHub wrapper can publish with the permissions of its GitHub CLI account.
 
-Use HTTPS for remote integrations that receive credentials. Loopback HTTP
-still works for services on the same host. **Allow credentials over insecure
-HTTP** in Advanced settings (`DASH_ALLOW_INSECURE_HTTP`) is a compatibility
-option that lets anyone on the network path read the credentials and request
-data. For a remote models service, see the [HTTPS setup](deploy/models-svc/SETUP.md).
-
-Keep both web apps, the models service, and webhook endpoints off the public
-internet. Use Tailscale Serve with tailnet access rules. A write agent can
-execute code under the service's OS account. The GitHub wrapper can publish
-with the permissions of its GitHub CLI account when configured to do so.
-Limit repository access and leave auto-posting and write access off until
-you've reviewed the [agent loop trust model](agent/README.md).
+For the full security model and private vulnerability reporting, read [SECURITY.md](SECURITY.md) and the [agent loop trust model](agent/README.md).
 
 ## Limits
 
-Agent costs are estimates matched by time and model against the Aperture
-session data available to the dashboard. Subscription usage limits depend on
-the supported accounts reported by the local Orchestrator API. The combined
-Codex display averages the matching accounts' percentages equally. Service
-checks describe the configured sources and probes.
+Agent costs are estimates matched by time and model against Aperture session data available to the dashboard. Subscription usage limits depend on the supported accounts reported by the local Orchestrator API. The combined Codex display averages matching account percentages equally. Service checks describe configured sources and probes.
 
 ## Development
 
@@ -251,9 +148,8 @@ python3 -m compileall -q .
 python3 tools/check_private.py
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance.
 
 ## License
 
-[MIT](LICENSE). The bundled fonts have separate
-[third-party notices](THIRD_PARTY.md).
+[MIT](LICENSE). Bundled fonts have separate [third-party notices](THIRD_PARTY.md).
