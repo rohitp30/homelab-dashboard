@@ -48,6 +48,8 @@ Run `python3 demo.py` to start both apps with synthetic data and temporary state
 
 ## Make it yours
 
+The included setup reflects the author's homelab and is meant as a template. Adapt it to fit what you need.
+
 Use the Settings pages for initial setup. Edit the files below when you need repeatable or service-level configuration.
 
 - Settings contains the Agents Dashboard integrations for Tailscale, Aperture, Azure Foundry, Poke notifications, GitHub, and agent roles. It also contains the Homelab Overview sources for Tailscale, Proxmox, Checkmk, Aperture, Azure costs, service status, Agents Dashboard, and access policy. The complete key lists are in [deploy/env.example](deploy/env.example) and [overview/deploy/env.example](overview/deploy/env.example).
