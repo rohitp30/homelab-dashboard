@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Report a blocker requiring the owner to the local gh-agent dashboard."""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("message", nargs="+")
+    parser.add_argument("--repo")
+    parser.add_argument("--number", type=int)
+    args = parser.parse_args()
+    text = " ".join(args.message).strip()
+    if not text:
+        print('Usage: needs-owner "Something only the owner can unblock"', file=sys.stderr)
+        return 2
+
+    token_file = Path(os.environ.get("HOMELAB_ENV_FILE") or Path.home() / ".config/homelab-dashboard/env").with_name("escalate.token")
+    body = {"title": "Agent needs the owner", "text": text}
+    if args.repo:
+        body["repo"] = args.repo
+    if args.number is not None:
+        body["number"] = args.number
+    if agent_id := os.environ.get("AO_SESSION_ID"):
+        body["agent_id"] = agent_id
+    try:
+        request = urllib.request.Request(
+            "http://127.0.0.1:8790/api/escalate", json.dumps(body).encode(),
+            {"Content-Type": "application/json", "X-Escalate-Token": token_file.read_text().strip()},
+        )
+        client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        with client.open(request, timeout=10) as response:
+            if json.load(response).get("ok") is not True:
+                raise ValueError("dashboard did not accept the escalation")
+    except urllib.error.HTTPError as error:
+        print(f"Escalation failed (HTTP {error.code}).", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as error:
+        print(f"Escalation failed ({type(error).__name__}).", file=sys.stderr)
+        return 1
+    print("Escalation recorded in the dashboard.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,1710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2c40f">
+<title>gh-agent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f2c40f'/%3E%3Cpath d='M9 8h11a3 3 0 0 1 3 3v13H12a3 3 0 0 1-3-3z' fill='none' stroke='%231e1a0d' stroke-width='2.4'/%3E%3Cpath d='M13 13h6M13 17h4' stroke='%23c42a1c' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --rail: #f2c40f; --rail-ink: #1e1a0d; --rail-soft: #5c4b0e; --rail-line: rgba(30, 26, 13, .16); --rail-hi: rgba(255, 255, 255, .42);
+  --ground: #f4f3ef; --panel: #ffffff; --panel-2: #fafaf7; --ink: #1c1b17; --soft: #5e5a50; --faint: #716d62; --line: #e3e0d8; --line-2: #eeece6;
+  --red: #c42a1c; --red-tint: #fbe9e6; --blue: #1d4fbf; --green: #1c7a45; --green-tint: #e5f3ea; --amber: #9a5d00; --amber-tint: #fbf0dc;
+  --grey-tint: #efede8; --violet: #5b45b0; --violet-tint: #eeeafa;
+  --hl: rgba(242, 196, 15, .55);
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --r: 8px;
+  --pen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.2 2.2a1.6 1.6 0 0 1 2.3 2.3L5.6 12.4 2.5 13.5l1.1-3.1z' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rail: #e6b80c; --rail-ink: #1a1609; --rail-soft: #4d3f0b; --rail-line: rgba(26, 22, 9, .2); --rail-hi: rgba(255, 255, 255, .28);
+    --ground: #131310; --panel: #1b1a16; --panel-2: #201f1a; --ink: #ece9df; --soft: #aaa597; --faint: #949082; --line: #2e2d26; --line-2: #26251f;
+    --red: #ff7565; --red-tint: #3a1d18; --blue: #8fb1ff; --green: #62cf8f; --green-tint: #17301f; --amber: #f0b54a; --amber-tint: #33270f;
+    --grey-tint: #26251f; --violet: #b7a6ff; --violet-tint: #27223d;
+    --hl: rgba(230, 184, 12, .32);
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--line) transparent; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 14px/1.5 var(--sans); caret-color: var(--red); }
+::selection { background: var(--hl); color: inherit; }
+a { color: var(--blue); text-decoration: none; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+button, input, select { font: inherit; color: inherit; }
+.num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12.5px; letter-spacing: -.01em; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- shell ---------- */
+.app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; background: linear-gradient(90deg, var(--rail) 248px, transparent 248px); }
+.rail { background: var(--rail); color: var(--rail-ink); position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 22px 16px 16px; overflow-y: auto; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 22px; }
+.brand svg { width: 28px; height: 28px; }
+.brand b { font-size: 19px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+.brand span { display: block; font-size: 12px; color: var(--rail-soft); margin-top: 3px; }
+nav.main { display: flex; flex-direction: column; gap: 2px; }
+nav.main a { display: flex; align-items: center; gap: 10px; color: var(--rail-ink); padding: 7px 10px; border-radius: 6px; font-weight: 600; text-decoration: none; }
+nav.main a:hover { background: var(--rail-hi); }
+nav.main a[aria-current="page"] { background: var(--rail-ink); color: var(--rail); }
+nav.main .tab { margin-left: auto; background: var(--red); color: #fff; font: 700 11px/18px var(--mono); min-width: 20px; padding: 0 6px; border-radius: 10px; text-align: center; }
+nav.main a[aria-current="page"] .tab { background: var(--rail); color: var(--rail-ink); }
+.gauge { margin-top: 26px; padding: 14px 10px 0; border-top: 1px solid var(--rail-line); display: grid; gap: 14px; }
+.gauge dt { font-size: 12px; color: var(--rail-soft); margin-bottom: 3px; }
+.gauge dd { margin: 0; font-weight: 600; }
+.state { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.state .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rail-ink); box-shadow: 0 0 0 3px var(--rail-hi); }
+.state.bad { color: #8f1409; } .state.bad .dot { background: #b3170a; }
+.slots { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 6px; max-width: 180px; }
+.slots i { height: 14px; border-radius: 3px; border: 1.5px solid var(--rail-ink); opacity: .35; }
+.slots i.on { background: var(--rail-ink); opacity: 1; }
+.slots i.wait { background: #b3170a; border-color: #b3170a; opacity: 1; }
+.spend { display: flex; gap: 18px; }
+.spend .num { font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+.pressure { width: 100%; border-collapse: collapse; font-size: 12px; }
+.pressure th, .pressure td { padding: 2px 0 2px 5px; text-align: right; }
+.pressure thead th { color: var(--rail-soft); font-weight: 500; }
+.pressure tbody th { padding-left: 0; text-align: left; font-weight: 600; }
+.pressure td { font-size: 11.5px; }
+.rail-foot { margin-top: auto; padding: 16px 10px 0; font-size: 12px; color: var(--rail-soft); display: grid; gap: 3px; }
+.rail-foot .stale { color: #8f1409; font-weight: 700; }
+
+main { min-width: 0; padding: 30px clamp(18px, 3.2vw, 44px) 64px; }
+.page { max-width: 1160px; margin: 0 auto; }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 26px; }
+h1 { font-size: 26px; line-height: 1.15; margin: 0; letter-spacing: -.025em; font-weight: 750; }
+.lede { margin: 6px 0 0; color: var(--soft); font-size: 15px; max-width: 70ch; text-wrap: pretty; }
+.lede b { color: var(--ink); font-weight: 600; }
+h2 { font-size: 15px; margin: 0; letter-spacing: -.01em; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
+h2 .c { font: 600 12px var(--mono); color: var(--faint); }
+.block { margin-top: 34px; }
+.block > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.block > header .aside { font-size: 12.5px; color: var(--soft); }
+.sheet { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.empty { padding: 18px 18px; color: var(--soft); }
+.empty b { color: var(--ink); font-weight: 600; }
+
+/* ---------- needs you ---------- */
+.needs { border-color: color-mix(in srgb, var(--red) 38%, var(--line)); }
+.needs h2 { color: var(--red); }
+.need { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 12px; padding: 14px 18px; border-top: 1px solid var(--line-2); align-items: start; }
+.need:first-child { border-top: 0; }
+.need > svg { color: var(--red); margin-top: 2px; }
+.need .what { font-weight: 600; }
+.need .why { color: var(--red); margin-top: 2px; }
+.need .why code { font: 12.5px var(--mono); background: var(--red-tint); padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+.need .when { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+.need.fyi > svg, .need.fyi .why { color: var(--soft); }
+details.more summary { cursor: pointer; list-style: none; padding: 11px 18px; border-top: 1px solid var(--line-2); color: var(--soft); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more summary svg { transition: transform .18s ease-out; }
+details.more[open] summary svg { transform: rotate(90deg); }
+
+.setup-list { list-style: none; margin: 0; padding: 4px 18px; }
+.setup-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; padding: 10px 0; align-items: baseline; }
+.setup-list li + li { border-top: 1px solid var(--line-2); }
+.setup-list .indicator { align-self: start; color: var(--faint); font-weight: 700; }
+.setup-list .complete .indicator { color: var(--green); }
+.setup-list .step-help { color: var(--soft); margin-top: 2px; font-size: 13px; overflow-wrap: anywhere; }
+
+/* ---------- entries (the logbook) ---------- */
+.entry { display: grid; grid-template-columns: 74px 62px minmax(0, 1fr) minmax(150px, 210px) 64px 70px; gap: 0 16px; align-items: start; padding: 12px 18px; border-top: 1px solid var(--line-2); position: relative; cursor: pointer; }
+.entry:first-child { border-top: 0; }
+.entry:hover { background: var(--panel-2); }
+.entry .no { font: 700 12.5px/21px var(--mono); color: var(--ink); white-space: nowrap; }
+.entry .no em { font-style: normal; font-weight: 500; color: var(--soft); }
+.pen { display: block; font: 600 11.5px/1.3 var(--sans); color: var(--red); margin-top: 4px; white-space: normal; }
+.pen svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 3px; }
+.entry .at { font: 12.5px/21px var(--mono); color: var(--soft); white-space: nowrap; }
+.entry .item { min-width: 0; }
+.entry .t { font-weight: 600; overflow-wrap: anywhere; }
+.entry .t a { color: var(--ink); }
+.entry .t a:hover { color: var(--blue); }
+.entry .m { color: var(--soft); font-size: 12.5px; margin-top: 2px; display: flex; flex-wrap: wrap; gap: 0 10px; }
+.entry .did { min-width: 0; }
+.entry .did .r { font-size: 12.5px; margin-top: 3px; overflow-wrap: anywhere; }
+.entry .did .d { font-size: 12.5px; color: var(--soft); margin-top: 3px; overflow-wrap: anywhere; }
+.entry .took, .entry .cost { text-align: right; font: 12.5px/21px var(--mono); font-variant-numeric: tabular-nums; color: var(--soft); white-space: nowrap; }
+.entry .cost { color: var(--ink); }
+.entry .cost.none { color: var(--faint); }
+.entry.fresh { animation: none; }
+.entry.fresh::before { content: ""; position: absolute; inset: 6px 10px; border-radius: 4px; background: linear-gradient(90deg, var(--hl), var(--hl)) left / 0% 100% no-repeat; animation: swipe 2.6s cubic-bezier(.16, 1, .3, 1) forwards; pointer-events: none; z-index: 0; }
+.entry > * { position: relative; z-index: 1; }
+.cols { display: grid; grid-template-columns: 74px 62px minmax(0, 1fr) minmax(150px, 210px) 64px 70px; gap: 0 16px; padding: 9px 18px; font-size: 12px; color: var(--faint); border-bottom: 1px solid var(--line); }
+.cols span:nth-last-child(-n+2) { text-align: right; }
+
+.out { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12.5px; line-height: 21px; padding: 0 8px; border-radius: 5px; white-space: nowrap; }
+.out::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.o-ok { color: var(--green); background: var(--green-tint); }
+.o-quiet { color: var(--soft); background: var(--grey-tint); }
+.o-draft { color: var(--violet); background: var(--violet-tint); }
+.o-warn { color: var(--amber); background: var(--amber-tint); }
+.o-bad { color: var(--red); background: var(--red-tint); }
+
+.detail { grid-column: 3 / -1; margin: 12px 0 0; padding: 12px 0 2px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 18px; cursor: auto; }
+.detail dt { font-size: 12px; color: var(--faint); }
+.detail dd { margin: 1px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.detail .wide { grid-column: 1 / -1; }
+
+/* running */
+.run { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px 74px; gap: 4px 18px; padding: 14px 18px; border-top: 1px solid var(--line-2); align-items: start; }
+.run:first-child { border-top: 0; }
+.run .phase { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 21px; color: var(--soft); white-space: nowrap; }
+.run .phase .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+.run .phase.prep .dot { background: var(--faint); }
+.run .phase.ask { color: var(--red); font-weight: 600; } .run .phase.ask .dot { background: var(--red); }
+.run .el { font: 600 15px/21px var(--mono); font-variant-numeric: tabular-nums; text-align: right; letter-spacing: -.02em; }
+.run .cost { text-align: right; font: 12.5px/21px var(--mono); color: var(--soft); }
+.run .t { font-weight: 600; overflow-wrap: anywhere; }
+.run .t a { color: var(--ink); }
+.run .m { color: var(--soft); font-size: 12.5px; margin-top: 2px; display: flex; flex-wrap: wrap; gap: 0 10px; }
+.q { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 18px; padding: 12px 18px; border-top: 1px solid var(--line-2); }
+.q:first-child { border-top: 0; }
+.q .t { font-weight: 600; } .q .t a { color: var(--ink); }
+.q .m { color: var(--soft); font-size: 12.5px; margin-top: 2px; }
+.q .why { color: var(--soft); font-size: 12.5px; text-align: right; }
+
+.two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+
+.link-more { display: flex; justify-content: flex-end; padding: 10px 18px; border-top: 1px solid var(--line-2); font-size: 13px; font-weight: 600; }
+
+/* ---------- toolbar ---------- */
+.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
+.seg button { border: 0; background: none; padding: 5px 11px; border-radius: 5px; cursor: pointer; font-size: 13px; color: var(--soft); font-weight: 600; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.field { display: inline-flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 0 10px; height: 34px; color: var(--soft); }
+.field:focus-within { border-color: var(--blue); }
+.field input, .field select { border: 0; background: none; outline: none; height: 32px; color: var(--ink); min-width: 0; }
+.field input { width: 200px; }
+.field input::placeholder { color: var(--faint); }
+.tools .sum { margin-left: auto; font-size: 13px; color: var(--soft); }
+.tools .sum .num { color: var(--ink); font-weight: 600; }
+.day { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 26px 2px 8px; }
+.day:first-child { margin-top: 0; }
+.day h3 { font-size: 13.5px; margin: 0; font-weight: 700; }
+.day span { font-size: 12.5px; color: var(--soft); }
+
+/* ---------- repos ---------- */
+.repo { padding: 18px 20px; border-top: 1px solid var(--line-2); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; }
+.repo:first-child { border-top: 0; }
+.repo h2 { font-size: 16px; }
+.repo h2 a { color: var(--ink); }
+.repo .flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.flag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 5px; background: var(--grey-tint); color: var(--soft); }
+.flag.on { background: var(--green-tint); color: var(--green); }
+.repo .stats { display: grid; grid-template-columns: repeat(4, auto); gap: 0 26px; text-align: right; }
+.repo .stats dt { font-size: 12px; color: var(--faint); }
+.repo .stats dd { margin: 0; font: 600 15px/1.5 var(--mono); font-variant-numeric: tabular-nums; }
+.repo .who { grid-column: 1 / -1; display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 6px 16px; font-size: 13px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.repo .who dt { color: var(--faint); }
+.repo .who dd { margin: 0; }
+.note { color: var(--soft); font-size: 12.5px; margin-top: 14px; }
+.note code { font: 12px var(--mono); }
+
+.banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: var(--r); background: var(--red-tint); color: var(--red); font-weight: 600; margin-bottom: 18px; }
+
+/* skeleton */
+.sk { height: 14px; border-radius: 4px; background: linear-gradient(90deg, var(--line-2), var(--line), var(--line-2)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+
+@keyframes beat { 50% { opacity: .35; } }
+@keyframes swipe { 0% { background-size: 0% 100%; opacity: 1; } 22% { background-size: 100% 100%; opacity: 1; } 70% { opacity: 1; } 100% { background-size: 100% 100%; opacity: 0; } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+}
+
+
+/* ---------- buttons ---------- */
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background-color .15s ease-out, border-color .15s ease-out; }
+.btn:hover { border-color: var(--faint); text-decoration: none; }
+.btn.primary { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.btn.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--panel)); }
+.btn.danger { color: var(--red); }
+.btn.danger:hover { border-color: var(--red); }
+.btn.ok { color: var(--green); } .btn.ok:hover { border-color: var(--green); }
+.btn[disabled], .btn[aria-busy="true"] { opacity: .55; cursor: default; pointer-events: none; }
+.btn svg { width: 14px; height: 14px; }
+
+/* ---------- agents + swarm ---------- */
+.split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0 24px; align-items: start; }
+.alist { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.alist h3 { font-size: 12px; font-weight: 600; color: var(--faint); margin: 0; padding: 12px 14px 4px; }
+.arow { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 14px; border-top: 1px solid var(--line-2); color: var(--ink); text-decoration: none !important; }
+.alist h3 + .arow { border-top: 0; }
+.arow:hover { background: var(--panel-2); }
+.arow[aria-current="page"] { background: var(--hl); }
+.arow .sd { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--line); }
+.arow .sd.running { background: var(--amber); } .arow .sd.ask { background: var(--red); } .arow .sd.idle { background: var(--green); }
+.arow .nm { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arow .sb { grid-column: 2 / -1; font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arow .ag { font-size: 12px; color: var(--faint); white-space: nowrap; }
+
+.convo { display: flex; flex-direction: column; min-height: 60vh; }
+.convo > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.convo > header h2 { font-size: 16px; overflow-wrap: anywhere; }
+.convo > header .m { color: var(--soft); font-size: 12.5px; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 0 10px; }
+.convo > header .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.st { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.st.running { color: var(--amber); } .st.idle { color: var(--green); } .st.ask { color: var(--red); }
+.perm { margin: 14px 18px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--red) 40%, var(--line)); border-radius: 7px; background: var(--red-tint); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; }
+.perm .what { color: var(--red); font-weight: 600; }
+.perm code { font: 12.5px var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.perm .acts { display: flex; gap: 8px; }
+.log { padding: 6px 18px 18px; flex: 1; }
+.line { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 2px 16px; padding: 12px 0; border-top: 1px solid var(--line-2); }
+.line:first-child { border-top: 0; }
+.line .who { font-size: 12.5px; font-weight: 600; color: var(--soft); line-height: 21px; }
+.line .who time { display: block; font: 500 11.5px var(--mono); color: var(--faint); }
+.line .body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.line .body pre { white-space: pre-wrap; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 6px; padding: 10px 12px; margin: 8px 0; font: 12.5px/1.5 var(--mono); overflow-x: auto; }
+.line .body code { font: 12.5px var(--mono); background: var(--grey-tint); padding: 1px 4px; border-radius: 4px; }
+.line .body pre code { background: none; padding: 0; }
+.line.me .who, .line.me .body { color: var(--red); }
+.line.me .who::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; background: currentColor; -webkit-mask: var(--pen) center / contain no-repeat; mask: var(--pen) center / contain no-repeat; }
+.line.err .body { color: var(--red); }
+.line.task .body { color: var(--soft); }
+.line .clip { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tools-run summary { cursor: pointer; list-style: none; color: var(--soft); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.tools-run summary::-webkit-details-marker { display: none; }
+.tools-run summary svg { transition: transform .18s ease-out; }
+.tools-run[open] summary svg { transform: rotate(90deg); }
+.tools-run ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.tools-run li { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 10px; font-size: 12.5px; }
+.tools-run li b { font: 600 12px var(--mono); }
+.tools-run li span { font: 12px var(--mono); color: var(--soft); overflow-wrap: anywhere; }
+.tools-run li.fail b { color: var(--red); }
+.compose { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 18px 14px; border-radius: 0 0 var(--r) var(--r); }
+.compose textarea { width: 100%; min-height: 64px; max-height: 40vh; resize: vertical; border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; background: var(--ground); color: var(--ink); font: inherit; line-height: 1.5; outline: none; }
+.compose textarea:focus { border-color: var(--red); background: var(--panel); }
+.compose textarea::placeholder { color: var(--faint); }
+.compose .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.compose .hint { font-size: 12px; color: var(--soft); flex: 1; min-width: 200px; }
+.compose .msg { font-size: 12.5px; margin-top: 8px; color: var(--red); }
+.compose .msg.ok { color: var(--green); }
+.locked { padding: 14px 18px; border-top: 1px solid var(--line); color: var(--soft); font-size: 13px; }
+.notes { margin-top: 6px; display: grid; gap: 2px; }
+.note-pen { font-size: 12.5px; color: var(--red); overflow-wrap: anywhere; }
+.note-pen svg { width: 12px; height: 12px; vertical-align: -1px; margin-right: 4px; }
+.newchat { padding: 18px; }
+.newchat textarea { min-height: 110px; }
+.newchat .compose { position: static; border: 0; padding: 0; }
+.back { display: none; }
+
+
+/* ---------- forms (repos, settings, skills) ---------- */
+.redit { grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 14px; }
+section.redit { border-top: 0; padding: 0; }
+.rhead { padding: 16px 18px 0; }
+.rform, .sform { display: grid; gap: 16px; }
+section.redit .rform { padding: 14px 18px 18px; }
+.sform { padding: 18px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-items: start; }
+.sform .factions, .sform .advanced { grid-column: 1 / -1; }
+.advanced summary { cursor: pointer; color: var(--soft); font-weight: 600; }
+.advanced .sform { padding: 12px 0 0; }
+.settings-detail { grid-column: 1 / -1; margin: 0; color: var(--soft); }
+.settings-outside { padding: 18px; }
+.settings-actions { row-gap: 10px; padding-top: 3px; }
+.setting-action { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.role-card { grid-column: 1 / -1; min-width: 0; margin: 0; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 7px; }
+.role-card legend { padding: 0 6px; font-weight: 650; }
+.role-card p { margin: 0 0 12px; color: var(--soft); }
+.role-card .fnote { margin: 10px 0 0; }
+.fl { display: grid; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.fl > span, .fl > legend { font-size: 12.5px; font-weight: 600; color: var(--soft); padding: 0; }
+.fl em { font-style: normal; font-size: 12px; color: var(--soft); }
+.fl input:not([type=checkbox]), .fl select, .fl textarea { width: 100%; max-width: 560px; border: 1px solid var(--line); border-radius: 7px; background: var(--ground); color: var(--ink); padding: 7px 10px; font: inherit; outline: none; }
+.fl textarea { max-width: none; resize: vertical; line-height: 1.5; }
+.fl input:focus, .fl select:focus, .fl textarea:focus { border-color: var(--blue); background: var(--panel); }
+.fl .seg { justify-self: start; }
+.chk { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 13.5px; }
+.chk input { accent-color: var(--ink); width: 15px; height: 15px; }
+.factions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.factions .grow { flex: 1; }
+.fmsg { font-size: 12.5px; color: var(--red); }
+.fmsg.ok { color: var(--green); }
+.fnote { font-size: 12px; color: var(--soft); margin: 0; }
+.fnote code, .fl code { font: 12px var(--mono); }
+.hacts { display: flex; gap: 8px; flex-wrap: wrap; }
+.banner.okb { background: var(--green-tint); color: var(--green); }
+.srow { display: grid; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr) auto; gap: 4px 18px; padding: 12px 18px; border-top: 1px solid var(--line-2); color: var(--ink); text-decoration: none !important; align-items: baseline; }
+.srow:first-child { border-top: 0; }
+.srow:hover { background: var(--panel-2); }
+.srow .nm { font: 600 13px var(--mono); }
+.srow .ds { color: var(--soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow .ag { font-size: 12px; color: var(--faint); white-space: nowrap; }
+.skform textarea#skillText { display: block; width: 100%; min-height: 56vh; border: 0; border-bottom: 1px solid var(--line); padding: 18px; background: var(--panel); color: var(--ink); font: 13px/1.6 var(--mono); resize: vertical; outline: none; tab-size: 2; }
+.skform textarea#skillText:focus { background: var(--panel-2); }
+.skform .factions { padding: 14px 18px; }
+.sfiles { padding: 10px 18px 0; font-size: 12.5px; color: var(--soft); }
+
+
+/* ---------- webhooks ---------- */
+.hrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 18px; padding: 14px 18px; border-top: 1px solid var(--line-2); align-items: start; }
+.hrow:first-child { border-top: 0; }
+.hrow .t { font-weight: 600; }
+.hrow .m { color: var(--soft); font-size: 12.5px; margin-top: 2px; display: flex; flex-wrap: wrap; gap: 0 12px; overflow-wrap: anywhere; }
+.hrow code.url { display: inline-block; margin-top: 6px; font: 12px var(--mono); background: var(--grey-tint); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+.secret { display: grid; gap: 8px; justify-items: start; padding: 14px 16px; margin-bottom: 12px; border-radius: var(--r); background: var(--hl); color: var(--ink); }
+.secret code { font: 600 13px var(--mono); background: var(--panel); padding: 4px 8px; border-radius: 5px; overflow-wrap: anywhere; max-width: 100%; }
+.secret .btn { display: inline-flex; }
+.sub2 { font-size: 12.5px; color: var(--soft); margin-top: 2px; }
+.sub2 code, .note code { font: 12px var(--mono); }
+.pokebox .prow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 14px 18px; border-top: 1px solid var(--line-2); }
+.pokebox .prow:first-child { border-top: 0; }
+.drow { display: grid; grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; padding: 9px 18px; border-top: 1px solid var(--line-2); font-size: 13px; }
+.drow:first-child { border-top: 0; }
+.mrow .dform, .hrow .dform { grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 14px; margin-top: 4px; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 16px; align-items: start; }
+.fgrid .fl input, .fgrid .fl select { height: 36px; }
+.flag.bad { background: var(--red-tint); color: var(--red); }
+.mrow.dim .t, .mrow.dim .m { color: var(--faint); } .mrow.dim .t { font-weight: 500; }
+ol.steps { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; font-size: 13px; color: var(--soft); }
+ol.steps .mono { color: var(--faint); margin-right: 6px; }
+.okc { color: var(--green); font-weight: 600; } .badc { color: var(--red); font-weight: 600; }
+.ack { margin-left: 8px; font-size: 12.5px; }
+.block > header .btn { height: 28px; }
+
+/* ---------- small screens ---------- */
+@media (max-width: 1080px) {
+  .two { grid-template-columns: 1fr; }
+  .entry, .cols { grid-template-columns: 64px 56px minmax(0, 1fr) minmax(130px, 180px) 64px; }
+  .entry .took, .cols .c-took { display: none; }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: sticky; height: auto; z-index: 5; padding: 10px 12px 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 10px; overflow: visible; }
+  .brand { grid-area: 1 / 1; padding: 0; }
+  .brand span { display: none; }
+  .gauge { grid-area: 1 / 2; margin: 0; padding: 0; border: 0; display: flex; justify-content: flex-end; gap: 14px; }
+  .gauge > div:not(.g-state):not(.g-slots) { display: none; }
+  .gauge dt { display: none; }
+  .slots { width: 96px; margin: 0; gap: 3px; }
+  .slots i { height: 10px; }
+  nav.main { grid-row: 2; grid-column: 1 / -1; min-width: 0; flex-direction: row; margin: 10px -12px 0; padding: 0 8px; border-top: 1px solid var(--rail-line); overflow-x: auto; overscroll-behavior-x: contain; }
+  nav.main a { flex: 1 0 auto; justify-content: center; border-radius: 0; padding: 10px 6px; background: none !important; color: var(--rail-ink) !important; box-shadow: none; }
+  nav.main a[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--rail-ink); }
+  nav.main a svg { display: none; }
+  nav.main .tab { margin-left: 6px; }
+  .app { background: none; }
+  .rail-foot { display: none; }
+  main { padding: 22px 14px 48px; overflow-wrap: anywhere; }
+  .head > *, .block > header > *, .factions > *, .field, .field select { min-width: 0; }
+  .factions .btn { white-space: normal; height: auto; min-height: 32px; }
+  .fgrid { grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
+  h1 { font-size: 23px; }
+  .cols { display: none; }
+  .entry { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 14px 14px; }
+  .entry .no { grid-column: 1; grid-row: 1; display: flex; gap: 10px; }
+  .entry .at { grid-column: 2; grid-row: 1; text-align: right; }
+  .entry .item { grid-column: 1 / -1; }
+  .entry .did { grid-column: 1; }
+  .entry .cost { grid-column: 2; }
+  .entry .took { display: none; }
+  .detail { grid-column: 1 / -1; }
+  .run { grid-template-columns: minmax(0, 1fr) auto; padding: 14px; }
+  .run .phase { grid-column: 1; } .run .el { grid-column: 2; grid-row: 1; } .run .cost { grid-column: 2; }
+  .q { grid-template-columns: 1fr; padding: 12px 14px; } .q .why { text-align: left; }
+  .need { padding: 14px; grid-template-columns: 20px minmax(0, 1fr); } .need .when { grid-column: 2; }
+  .repo { grid-template-columns: 1fr; padding: 16px 14px; } .repo .stats { text-align: left; grid-template-columns: repeat(2, auto); gap: 8px 20px; justify-content: start; }
+  .repo .who { grid-template-columns: 1fr; gap: 2px; } .repo .who dd { margin-bottom: 8px; }
+  .tools .sum { margin-left: 0; width: 100%; }
+  .field { flex: 1; } .field input { width: 100%; }
+  nav.main .long { display: none; }
+  .split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .alist { position: static; max-height: none; }
+  .split.has-id .alist { display: none; }
+  .split.has-id .back { display: inline-flex; margin-bottom: 10px; font-weight: 600; font-size: 13px; }
+  .line { grid-template-columns: 1fr; gap: 2px; }
+  .line .who time { display: inline; margin-left: 6px; }
+  .convo > header { padding: 14px; } .log { padding: 4px 14px 14px; } .compose { padding: 12px 14px; } .perm { margin: 12px 14px 0; grid-template-columns: 1fr; }
+  .compose .seg { width: 100%; } .compose .seg button { flex: 1; }
+  .srow { grid-template-columns: 1fr; } .srow .ds { white-space: normal; }
+  .sform { grid-template-columns: 1fr; }
+  .hrow { grid-template-columns: 1fr; padding: 14px; } .drow { grid-template-columns: 60px 1fr; } .drow span:nth-child(3) { display: none; }
+  .fl .seg { width: 100%; } .fl .seg button { flex: 1; padding: 6px 6px; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 16 16"><path d="M3 2.5h8a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2z"/><path d="M5.8 6h4.4M5.8 8.6h2.8"/></symbol>
+  <symbol id="i-repo" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5.2 4.3"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 16 16"><path d="M3.5 14V2.5M3.5 3h8l-1.8 3 1.8 3h-8"/></symbol>
+  <symbol id="i-dot" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.4 10.4 3.1 3.1"/></symbol>
+  <symbol id="i-out" viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 16 16"><path d="M11.2 2.2a1.6 1.6 0 0 1 2.3 2.3L5.6 12.4 2.5 13.5l1.1-3.1z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 16 16"><path d="M2.5 3.5h11v7.5H7l-3.2 2.5V11H2.5z"/></symbol>
+  <symbol id="i-swarm" viewBox="0 0 16 16"><circle cx="8" cy="4" r="1.8"/><circle cx="3.8" cy="11.5" r="1.8"/><circle cx="12.2" cy="11.5" r="1.8"/><path d="M7 5.6 4.8 9.9M9 5.6l2.2 4.3M5.7 11.5h4.6"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.8v2.7h-2.7"/></symbol>
+  <symbol id="i-skill" viewBox="0 0 16 16"><path d="M8 2.2 13.5 5v6L8 13.8 2.5 11V5z"/><path d="M2.8 5.2 8 8l5.2-2.8M8 8v5.6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 10.5V2.8M4.8 5.8 8 2.6l3.2 3.2M2.8 10.5v2.2a.8.8 0 0 0 .8.8h8.8a.8.8 0 0 0 .8-.8v-2.2"/></symbol>
+  <symbol id="i-hook" viewBox="0 0 16 16"><path d="M6.2 5.4a2.6 2.6 0 1 1 3.9 2.2L8 11.3"/><path d="M4.4 8.6 2.4 12h4.3M11.6 12H8"/><circle cx="12.6" cy="12" r="1.6"/><circle cx="3.4" cy="12" r="0"/></symbol>
+  <symbol id="i-model" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 1.8V4M9.5 1.8V4M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 28 28"><rect x=".75" y=".75" width="26.5" height="26.5" rx="6" fill="var(--rail-ink)" stroke="none"/><path d="M8 7h10a3 3 0 0 1 3 3v11H11a3 3 0 0 1-3-3z" stroke="var(--rail)" stroke-width="2.2"/><path d="M11.5 11.5h6M11.5 15h3.5" stroke="#ff5a48" stroke-width="2.2"/></symbol>
+</svg>
+<div class="app">
+  <aside class="rail">
+    <div class="brand"><svg class="i" viewBox="0 0 28 28"><use href="#i-logo"/></svg><div><b>gh-agent</b><span>self-hosted swarm</span></div></div>
+    <nav class="main" aria-label="Sections">
+      <a href="#/today" data-v="today"><svg class="i"><use href="#i-today"/></svg>Today<span class="tab" id="needTab" hidden></span></a>
+      <a href="#/logbook" data-v="logbook"><svg class="i"><use href="#i-book"/></svg>Logbook</a>
+      <a href="#/agents" data-v="agents"><svg class="i"><use href="#i-chat"/></svg>Agents</a>
+      <a href="#/swarm" data-v="swarm"><svg class="i"><use href="#i-swarm"/></svg><span>Swarm<span class="long"> chat</span></span></a>
+      <a href="#/skills" data-v="skills"><svg class="i"><use href="#i-skill"/></svg>Skills</a>
+      <a href="#/hooks" data-v="hooks"><svg class="i"><use href="#i-hook"/></svg>Webhooks</a>
+      <a href="#/repos" data-v="repos"><svg class="i"><use href="#i-repo"/></svg>Repos</a>
+      <a href="#/models" data-v="models"><svg class="i"><use href="#i-model"/></svg>Models</a>
+      <a href="#/settings" data-v="settings"><svg class="i"><use href="#i-pen"/></svg>Settings</a>
+    </nav>
+    <dl class="gauge" id="gauge">
+      <div class="g-state"><dt>Loop</dt><dd><span class="state"><span class="dot"></span>Connecting…</span></dd></div>
+    </dl>
+    <div class="rail-foot" id="foot"></div>
+  </aside>
+  <main><div class="page" id="view" aria-live="polite"></div></main>
+</div>
+<script>
+"use strict";
+let data = null, me = null, lastOk = 0, skew = 0, failed = false;
+let seen = null, fresh = new Set(), open = new Set();
+const pref = (k, d) => { try { return localStorage.getItem("gha-" + k) ?? d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem("gha-" + k, v); } catch (e) {} };
+const ui = { repo: pref("repo", "all"), kind: pref("kind", "all"), q: "" };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const safeUrl = u => typeof u === "string" && /^https:\/\/github\.com\//.test(u) ? u : null;
+const link = (u, text, cls = "") => { const s = safeUrl(u); return s ? `<a href="${esc(s)}"${cls ? ` class="${cls}"` : ""} target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text); };
+const icon = (id, cls = "i") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const now = () => Date.now() - skew;
+const ts = iso => iso ? Date.parse(iso) : NaN;
+
+function dur(ms) {
+  if (ms == null || isNaN(ms)) return "—";
+  const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m` : m ? `${m}m ${String(x).padStart(2, "0")}s` : `${x}s`;
+}
+function short(ms) {
+  if (isNaN(ms)) return "—";
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`; if (s < 3600) return `${Math.round(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`; return `${Math.floor(s / 86400)}d`;
+}
+const ago = iso => isNaN(ts(iso)) ? "—" : short(now() - ts(iso)) + " ago";
+const hm = iso => isNaN(ts(iso)) ? "—" : new Date(ts(iso)).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}).replace(/\s?([AP])M/i, (m, p) => p.toLowerCase());
+const usd = v => v == null ? null : v < 10 ? "$" + v.toFixed(2) : "$" + v.toFixed(v < 100 ? 2 : 0);
+const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + "s")}`;
+const dayKey = iso => String(iso || "").slice(0, 10);
+function dayName(iso) {
+  const k = dayKey(iso), [y, m, d] = k.split("-").map(Number), at = new Date(y, m - 1, d, 12);
+  const full = at.toLocaleDateString([], {weekday: "long", month: "short", day: "numeric"});
+  const today = dayKey(data.now), [ty, tm, td] = today.split("-").map(Number), yest = new Date(ty, tm - 1, td - 1, 12);
+  const yk = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, "0")}-${String(yest.getDate()).padStart(2, "0")}`;
+  return k === today ? "Today · " + full : k === yk ? "Yesterday · " + full : full;
+}
+
+const REASON = {mention: "mention", team_mention: "team mention", review_requested: "review request"};
+const OUT = {
+  "comment": ["Commented", "o-ok", "acted"], "update-pr": ["Pushed to PR", "o-ok", "acted"], "new-pr": ["Opened PR", "o-ok", "acted"],
+  "none": ["No reply needed", "o-quiet", "quiet"], "skipped": ["Skipped, closed", "o-quiet", "quiet"],
+  "draft": ["Draft saved", "o-draft", "problem"], "error": ["Error", "o-bad", "problem"], "blocked": ["Blocked, secret", "o-bad", "problem"],
+  "lost": ["No outcome", "o-warn", "problem"],
+};
+const outcome = r => { const [l, c] = OUT[r.outcome] || [r.outcome || "Unknown", "o-quiet"]; return `<span class="out ${c}">${esc(l)}</span>`; };
+const kindOf = r => (OUT[r.outcome] || [])[2] || "quiet";
+const kindLabel = t => t === "PullRequest" ? "PR" : t === "Issue" ? "issue" : "";
+const label = r => { const t = r.title || ""; return r.number && !t.startsWith("#" + r.number) ? `#${r.number} ${t}` : t; };
+const ref = r => `${r.repo}${r.number ? "#" + r.number : ""}`;
+const entryNo = r => r.seq != null ? `<em>No.</em> ${String(r.seq).padStart(4, "0")}` : "";
+
+/* ---------- rail ---------- */
+function renderRail() {
+  const L = data.loop, c = data.config, running = data.running.length, max = c.max_parallel || 8;
+  const asking = data.running.filter(r => r.pending_permissions > 0).length;
+  let state = `<span class="state"><span class="dot"></span>Watching</span>`;
+  if (L.polling) state = `<span class="state busy"><span class="dot"></span>Polling GitHub</span>`;
+  else if (L.timer !== "active") state = `<span class="state bad"><span class="dot"></span>Loop ${esc(L.timer || "stopped")}</span>`;
+  let next = "";
+  if (!L.polling && L.next_poll) { const ms = ts(L.next_poll) - now(); next = ms > 0 ? `next poll in ${dur(ms)}` : "next poll due"; }
+  const slots = Array.from({length: max}, (_, i) => `<i class="${i < running - asking ? "on" : i < running ? "wait" : ""}"></i>`).join("");
+  const C = data.cost || {};
+  const pressure = data.pressure || {};
+  const resources = [["cpu", "CPU"], ["memory", "Memory"], ["io", "I/O"]];
+  const windows = [["avg10", "10s"], ["avg60", "60s"], ["avg300", "5m"]];
+  const pressureRows = resources.map(([key, label]) => `<tr><th scope="row">${label}</th>${windows.map(([window]) => {
+    const value = pressure[key]?.[window];
+    return Number.isFinite(value) ? `<td class="num">${value.toFixed(2)}%</td>` : '<td aria-label="Unavailable">—</td>';
+  }).join("")}</tr>`).join("");
+  $("#gauge").innerHTML = `
+    <div class="g-state"><dt>Loop</dt><dd>${state}<div class="num" style="font-weight:500;margin-top:2px">${esc(next)}</div></dd></div>
+    <div class="g-slots"><dt>Slots in use</dt><dd><span class="num">${running}/${max}</span><div class="slots" title="${running} of ${max} slots busy${asking ? `, ${asking} waiting on you` : ""}">${slots}</div></dd></div>
+    <div><dt>Spent, approx.</dt><dd class="spend">${C.today_usd != null
+        ? `<span><span class="num">${usd(C.today_usd)}</span><div style="font-size:12px;font-weight:500">today</div></span><span><span class="num">${usd(C.d7_usd)}</span><div style="font-size:12px;font-weight:500">7 days</div></span>`
+        : `<span style="font-weight:500">Not available yet</span>`}</dd></div>
+    <div><dt>Model</dt><dd class="mono" style="font-weight:600">${esc((c.model || "").replace(/^aperture\//, ""))}</dd></div>
+    <div><dt id="pressureLabel">Host pressure</dt><dd>
+      <table class="pressure" aria-labelledby="pressureLabel" title="Share of time at least one task was stalled on each resource">
+        <thead><tr><td></td>${windows.map(([, label]) => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+        <tbody>${pressureRows}</tbody>
+      </table>
+    </dd></div>`;
+  const stale = now() - lastOk > 20000 || failed;
+  $("#foot").innerHTML = (me && me.login ? `<span>Signed in as <b>${esc(me.name || me.login)}</b></span>` : "") +
+    (stale ? `<span class="stale">Can't reach ${data && data.host ? data.host : "this host"}. Showing data from ${ago(new Date(lastOk - skew).toISOString())}.</span>` : `<span>Updated ${ago(new Date(lastOk - skew).toISOString())}</span>`);
+  const urgent = urgentItems().length;
+  const tab = $("#needTab"); tab.hidden = !urgent; tab.textContent = urgent;
+}
+
+function penFor(r) {
+  const a = (data.attention || []).find(x => x.repo === r.repo && x.number === r.number && (x.at === r.ended || x.at === r.started || x.kind === "permission"));
+  return a ? `<span class="pen">${icon(a.level === "urgent" ? "flag" : "dot")}${a.level === "urgent" ? "needs you" : "look"}</span>` : "";
+}
+function urgentItems() { return (data.attention || []).filter(a => a.level === "urgent"); }
+
+/* ---------- pieces ---------- */
+function entry(r) {
+  const k = r.seq ?? r.started, isOpen = open.has(String(k));
+  const took = r.ended && r.started ? dur(ts(r.ended) - ts(r.started)) : "—";
+  const cost = r.cost_usd != null ? `≈${usd(r.cost_usd)}` : "—";
+  const by = r.requester ? `by @${esc(r.requester)}` : "";
+  const res = r.result_url && r.result_url !== r.url ? `<div class="r">${link(r.result_url, r.result_url.replace("https://github.com/", "").replace("/pull/", "#"))}</div>` : "";
+  const det = r.detail && !["none", "skipped"].includes(r.outcome) ? `<div class="d">${esc(r.detail.length > 110 ? r.detail.slice(0, 110) + "…" : r.detail)}</div>` : "";
+  return `<article class="entry${fresh.has(String(k)) ? " fresh" : ""}" data-k="${esc(k)}" aria-expanded="${isOpen}" tabindex="0">
+    <div class="no">${entryNo(r)}${penFor(r)}</div>
+    <div class="at" title="Started ${hm(r.started)}${r.ended ? ", finished " + hm(r.ended) : ""}">${hm(r.started)}</div>
+    <div class="item"><div class="t">${link(r.url, label(r))}</div>
+      <div class="m"><span>${esc(r.repo)}${kindLabel(r.type) ? " · " + kindLabel(r.type) : ""}</span><span>${esc(REASON[r.reason] || r.reason || "")} ${by}</span></div>${notesFor(r)}</div>
+    <div class="did">${outcome(r)}${res}${det}</div>
+    <div class="took">${took}</div>
+    <div class="cost${r.cost_usd == null ? " none" : ""}" title="${r.cost_usd != null ? "Approximate: Aperture sessions matched to this run by time" : "No Aperture usage matched this run"}">${cost}</div>
+    ${isOpen ? detail(r) : ""}
+  </article>`;
+}
+function detail(r) {
+  const tk = r.tokens;
+  const f = n => n == null ? "—" : n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n);
+  const ranOn = r.agent_id ? `Orchestrator · <a href="#/agents/${esc(r.agent_id)}">Talk to it</a>` : esc(r.runner === "paseo" ? "Paseo (removed)" : r.runner || "OpenCode");
+  return `<dl class="detail">
+    <div><dt>Trigger</dt><dd>${esc(REASON[r.reason] || r.reason || "—")}${r.requester ? ` from @${esc(r.requester)}` : ""}</dd></div>
+    <div><dt>Agent profile</dt><dd class="mono">${esc(r.agent || "—")}</dd></div>
+    <div><dt>Ran on</dt><dd>${ranOn}</dd></div>
+    <div><dt>Started</dt><dd class="mono">${hm(r.started)}</dd></div>
+    <div><dt>Took</dt><dd class="mono">${r.ended && r.started ? dur(ts(r.ended) - ts(r.started)) : "—"}</dd></div>
+    <div><dt>Cost, approx.</dt><dd class="mono">${r.cost_usd != null ? usd(r.cost_usd) + (r.requests ? ` · ${r.requests} req` : "") : "No usage matched"}</dd></div>
+    ${tk ? `<div><dt>Tokens in / out</dt><dd class="mono">${f(tk.input)} / ${f(tk.output)}</dd></div><div><dt>Cached · reasoning</dt><dd class="mono">${f(tk.cached)} · ${f(tk.reasoning)}</dd></div>` : ""}
+    ${r.detail ? `<div class="wide"><dt>Note</dt><dd>${esc(r.detail)}</dd></div>` : ""}
+    ${r.result_url ? `<div class="wide"><dt>Result</dt><dd>${link(r.result_url, r.result_url.replace("https://github.com/", ""))}</dd></div>` : ""}
+  </dl>`;
+}
+const cols = () => `<div class="cols" aria-hidden="true"><span>Entry</span><span>At</span><span>Item</span><span>What it did</span><span class="c-took">Took</span><span>Cost</span></div>`;
+
+function runRow(r) {
+  const ask = r.pending_permissions > 0, prep = r.phase !== "agent running";
+  const phase = ask ? "Waiting on you" : prep ? "Preparing checkout" : "Agent working";
+  return `<div class="run">
+    <div><div class="t">${link(r.url, label(r) || r.unit)}</div>
+      <div class="m"><span>${esc(r.repo || "")}${kindLabel(r.type) ? " · " + kindLabel(r.type) : ""}</span><span>${esc(REASON[r.reason] || r.reason || "")}${r.requester ? " by @" + esc(r.requester) : ""}</span>${r.agent_id ? `<span><a href="#/agents/${esc(r.agent_id)}">${ask ? "Answer it" : "Talk to it"}</a></span>` : ""}</div></div>
+    <div class="phase${ask ? " ask" : prep ? " prep" : ""}"><span class="dot"></span>${phase}</div>
+    <div class="cost" title="${r.cost_usd != null ? "Approximate, from Aperture so far" : "No Aperture usage matched yet"}">${r.cost_usd != null ? "≈" + usd(r.cost_usd) : "—"}</div>
+    <div class="el" title="Started ${hm(r.started)}">${r.started ? dur(now() - ts(r.started)) : "—"}</div>
+  </div>`;
+}
+function needRow(a) {
+  const why = esc(a.detail || "").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const lead = {escalation: "Agent needs you", permission: "Asking for permission", blocked: "Output blocked", error: "Run failed", lost: "Run ended without an outcome", draft: "Draft waiting to be posted", loop: "Loop stopped"}[a.kind] || "Needs a look";
+  return `<div class="need${a.level === "urgent" ? "" : " fyi"}">${icon(a.level === "urgent" ? "flag" : "dot")}
+    <div><div class="what">${lead}: ${link(a.url, label(a))}${a.agent_id ? ` · <a href="#/agents/${esc(a.agent_id)}">${a.kind === "permission" ? "Answer" : "Open agent"}</a>` : ""}</div>
+      <div class="why">${why}</div></div>
+    <div class="when">${esc(a.repo || "")} · ${ago(a.at)}${a.key && isOwner() ? `<button class="btn ack" type="button" data-ack="${esc(a.key)}">Dismiss</button>` : ""}</div></div>`;
+}
+
+/* ---------- views ---------- */
+function setupChecklist(state) {
+  if (!state || Object.values(state).every(Boolean)) return "";
+  const steps = [
+    ["github", "Sign in to GitHub CLI", "Run <code>gh auth login</code> on the dashboard host."],
+    ["runtime", "Install Orchestrator or OpenCode", "Make <code>ao</code> or <code>opencode</code> available to the dashboard service."],
+    ["models", "Choose models", 'Set models for read-only and write runs in <a href="#/settings">Settings</a>.'],
+    ["repo", "Add a repository", 'Add a repository you want the loop to watch in <a href="#/repos">Repos</a>.'],
+    ["timer", "Start the loop timer", "After installing the loop units, run <code>systemctl --user enable --now gh-agent.timer</code>."],
+  ];
+  return `<section class="block"><header><h2>Get started</h2></header><div class="sheet">
+    <ul class="setup-list">${steps.map(([key, label, help]) => `<li${state[key] ? ' class="complete"' : ""}>
+      <span class="indicator" aria-hidden="true">${state[key] ? "✓" : "○"}</span>
+      <div><b>${label}</b><span class="sr"> · ${state[key] ? "Complete" : "Pending"}</span>
+        ${state[key] ? "" : `<div class="step-help">${help}</div>`}</div>
+    </li>`).join("")}</ul>
+  </div></section>`;
+}
+
+function viewToday() {
+  const fin = data.finished, todayKey = dayKey(data.now);
+  const today = fin.filter(r => dayKey(r.ended || r.started) === todayKey);
+  const T = data.today && data.today.date === todayKey ? data.today : null;  // full-log counts from the server
+  const n = o => T ? (T.by_outcome[o] || 0) : today.filter(r => r.outcome === o).length;
+  const total = T ? T.runs : today.length;
+  const urgent = urgentItems(), fyi = (data.attention || []).filter(a => a.level !== "urgent");
+  const parts = [];
+  if (n("comment")) parts.push(plural(n("comment"), "comment"));
+  if (n("update-pr")) parts.push(plural(n("update-pr"), "push", "pushes"));
+  if (n("new-pr")) parts.push(plural(n("new-pr"), "new PR"));
+  const spend = data.cost && data.cost.today_usd != null ? `, about <b>${usd(data.cost.today_usd)}</b>` : "";
+  const lede = total
+    ? `<b>${plural(total, "run")}</b> so far${parts.length ? ": " + parts.join(", ") : ""}${spend}. ${data.running.length ? `<b>${data.running.length}</b> working now.` : "Nothing running."}`
+    : `No runs yet today. ${data.running.length ? `<b>${data.running.length}</b> working now.` : (data.setup?.timer ? "The loop checks GitHub every minute." : "")}`;
+
+  let html = `<div class="head"><div><h1>Today</h1><p class="lede">${lede}</p></div></div>`;
+  html += setupChecklist(data.setup);
+  if (urgent.length || fyi.length) {
+    html += `<section class="block"><header><h2 style="color:var(--red)">Needs you <span class="c">${urgent.length}</span></h2><span class="aside">Agents keep working; these wait for you</span></header>
+      <div class="sheet needs">${urgent.map(needRow).join("") || `<div class="empty">Nothing urgent.</div>`}
+      ${fyi.length ? `<details class="more"${pref("fyi", "0") === "1" ? " open" : ""}><summary>${icon("chev")}${plural(fyi.length, "smaller thing")} worth a look</summary>${fyi.map(needRow).join("")}</details>` : ""}</div></section>`;
+  }
+  html += `<div class="two"><section class="block"><header><h2>Running now <span class="c">${data.running.length}/${data.config.max_parallel}</span></h2></header>
+      <div class="sheet">${data.running.map(runRow).join("") || `<div class="empty"><b>Nothing running.</b>${data.setup?.timer ? " New mentions and review requests start within a minute." : ""}</div>`}</div></section>
+    <section class="block"><header><h2>Up next <span class="c">${data.queued.length}</span></h2><span class="aside">checked ${ago(data.queue_checked)}</span></header>
+      <div class="sheet">${data.queued.map(q => `<div class="q"><div><div class="t">${link(q.url, label(q))}</div><div class="m">${esc(q.repo)} · ${esc(REASON[q.reason] || q.reason)}</div></div><div class="why">${esc(q.why)}</div></div>`).join("")
+        || `<div class="empty">Queue is empty.</div>`}
+      ${data.queue_error ? `<div class="empty" style="color:var(--red)">${esc(data.queue_error)}</div>` : ""}</div></section></div>`;
+  const latest = fin.slice(0, 6);
+  html += `<section class="block"><header><h2>Latest entries</h2><a class="aside" href="#/logbook">Open the logbook</a></header>
+    <div class="sheet">${latest.length ? cols() + latest.map(entry).join("") : `<div class="empty">No runs logged yet.</div>`}</div></section>`;
+  return html;
+}
+
+function filtered() {
+  const q = ui.q.trim().toLowerCase();
+  return data.finished.filter(r =>
+    (ui.repo === "all" ? data.config.repos.includes(r.repo) : r.repo === ui.repo) &&
+    (ui.kind === "all" || kindOf(r) === ui.kind) &&
+    (!q || `${r.title} ${r.repo} #${r.number} ${r.requester} ${r.outcome} ${r.detail || ""}`.toLowerCase().includes(q)));
+}
+function viewLogbook() {
+  const rows = filtered(), sum = rows.reduce((s, r) => s + (r.cost_usd || 0), 0);
+  const seg = [["all", "All"], ["acted", "Acted"], ["quiet", "Quiet"], ["problem", "Problems"]]
+    .map(([k, l]) => `<button type="button" data-kind="${k}" aria-pressed="${ui.kind === k}">${l}</button>`).join("");
+  let body = "", day = null, group = [];
+  const flush = () => { if (!group.length) return; const c = group.reduce((s, r) => s + (r.cost_usd || 0), 0);
+    body += `<div class="day"><h3>${esc(dayName(group[0].started))}</h3><span>${plural(group.length, "run")}${c ? ` · ≈${usd(c)}` : ""}</span></div><div class="sheet">${cols()}${group.map(entry).join("")}</div>`; group = []; };
+  for (const r of rows) { const k = dayKey(r.started); if (k !== day) { flush(); day = k; } group.push(r); }
+  flush();
+  return `<div class="head"><div><h1>Logbook</h1><p class="lede">Every run the swarm has taken, newest first, with what it did on GitHub. Showing the last ${data.finished.length}.</p></div></div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Outcome">${seg}</div>
+      <label class="field"><span class="sr">Repository</span><select id="fRepo"><option value="all">All repos</option>${data.config.repos.map(r => `<option${r === ui.repo ? " selected" : ""}>${esc(r)}</option>`).join("")}</select></label>
+      <label class="field">${icon("search")}<span class="sr">Search</span><input id="fQ" type="search" placeholder="Title, #number, person" value="${esc(ui.q)}" autocomplete="off"></label>
+      <span class="sum">${plural(rows.length, "entry", "entries")}${sum ? ` · <span class="num">≈${usd(sum)}</span>` : ""}</span>
+    </div>
+    ${body || `<div class="sheet"><div class="empty"><b>No entries match.</b> Try All, or clear the search.</div></div>`}`;
+}
+
+function skeleton() {
+  return `<div class="head"><div><div class="sk" style="width:140px;height:26px"></div><div class="sk" style="width:340px;margin-top:12px"></div></div></div>
+    <div class="sheet" style="padding:18px;display:grid;gap:14px">${"<div class='sk'></div>".repeat(5)}</div>`;
+}
+
+/* ---------- agents, steering, swarm chat ---------- */
+const AG = { list: null, listAt: 0, conv: null, convId: null, convAt: 0, err: null, sending: false, flash: null, behavior: pref("behavior", "steer"), draft: {}, timer: null };
+const canWrite = () => !!(me && me.can_write && me.csrf);
+async function api(path, body) {
+  const opt = body === undefined ? {cache: "no-store"} : {method: "POST", headers: {"Content-Type": "application/json", "X-CSRF": (me && me.csrf) || ""}, body: JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error((j && j.error) || `The server answered ${r.status}`);
+  return j || {};
+}
+function agentRoute() { const m = location.hash.match(/^#\/(agents|swarm)(?:\/([A-Za-z0-9_-]{3,120}))?/); return m ? {view: m[1], id: m[2] || null} : null; }
+function agentName(a) {
+  const run = data && a.id && (data.running.find(r => r.agent_id === a.id) || data.finished.find(r => r.agent_id === a.id));
+  if (run) return label(run);
+  const t = String(a.title || "");
+  return t.replace(/^Swarm chat · /, "").replace(/^GH (\S+?)#(\d+) \(([a-z_]+)\)$/, "$1#$2") || a.short || String(a.id || "").slice(0, 8);
+}
+const statusOf = a => a.pending_permissions > 0 || (a.pending && a.pending.length) ? "ask" : a.status === "running" ? "running" : a.status === "closed" || a.archived ? "closed" : "idle";
+const STATUS = {ask: "Waiting on you", running: "Working", idle: "Idle", closed: "Closed"};
+function md(text) {
+  // escape first, then a small, safe subset: code fences, inline code, bold, links to GitHub
+  let h = esc(text);
+  h = h.replace(/```[a-z0-9_-]*\n?([\s\S]*?)```/gi, (m, c) => `<pre><code>${c.replace(/\n$/, "")}</code></pre>`);
+  h = h.replace(/\n*(<pre>)/g, "$1").replace(/(<\/pre>)\n*/g, "$1");
+  h = h.replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  h = h.replace(/(https:\/\/github\.com\/[^\s<)"']*)/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+  return h;
+}
+async function loadAgents(force) {
+  if (!force && AG.list && Date.now() - AG.listAt < 8000) return;
+  try { AG.list = (await api("api/agents")).agents || []; AG.listAt = Date.now(); AG.err = null; }
+  catch (e) { AG.err = e.message; if (!AG.list) AG.list = []; }
+}
+async function loadConv(id) {
+  try { const c = await api(`api/agents/${id}/timeline?tail=120`); if (AG.convId === id) { AG.conv = c; AG.convAt = Date.now(); AG.err = null; } }
+  catch (e) { if (AG.convId === id) AG.err = e.message; }
+}
+function agentRow(a, cur, view) {
+  const st = statusOf(a), sub = a.repo ? `${a.repo}${a.number ? "#" + a.number : ""}` : a.kind === "swarm" ? "Swarm chat" : (a.source === "dashboard" ? "Dashboard" : "Orchestrator");
+  return `<a class="arow" href="#/${view}/${esc(a.id)}"${a.id === cur ? ' aria-current="page"' : ""}>
+    <span class="sd ${st}" title="${STATUS[st]}"></span><span class="nm">${esc(agentName(a))}</span><span class="ag">${ago(a.updated)}</span>
+    <span class="sb">${esc(sub)}${a.reason ? " · " + esc(REASON[a.reason] || a.reason) : ""}</span></a>`;
+}
+function agentList(view, cur) {
+  const all = (AG.list || []).filter(a => view === "swarm" ? a.kind === "swarm" : a.kind !== "swarm" && !a.archived);
+  if (!AG.list) return `<div class="sheet alist" style="padding:14px;display:grid;gap:12px">${"<div class='sk'></div>".repeat(6)}</div>`;
+  const groups = view === "swarm" ? [["Conversations", all]] : [
+    ["Waiting on you", all.filter(a => statusOf(a) === "ask")], ["Working", all.filter(a => statusOf(a) === "running")],
+    ["Finished, can be resumed", all.filter(a => statusOf(a) === "idle").slice(0, 40)],
+    ["Ended", all.filter(a => statusOf(a) === "closed").slice(0, 20)]];
+  const body = groups.filter(g => g[1].length).map(([h, rows]) => `<h3>${h}</h3>${rows.map(a => agentRow(a, cur, view)).join("")}`).join("");
+  return `<nav class="sheet alist" aria-label="${view === "swarm" ? "Swarm chats" : "Agents"}">${view === "swarm" ? `<a class="arow" href="#/swarm"${cur ? "" : ' aria-current="page"'}><span class="sd"></span><span class="nm">New conversation</span><span></span></a>` : ""}${body || `<div class="empty">${view === "swarm" ? "No swarm chats yet." : "No agents yet."}</div>`}</nav>`;
+}
+function transcript(c) {
+  const items = c.items || [], out = [];
+  let firstUser = true, toolRun = [];
+  const flushTools = () => {
+    if (!toolRun.length) return;
+    const names = {}; toolRun.forEach(t => names[t.name || "tool"] = (names[t.name || "tool"] || 0) + 1);
+    const sum = Object.entries(names).map(([n, k]) => k > 1 ? `${n} ×${k}` : n).join(", ");
+    const fails = toolRun.filter(t => /fail|error/i.test(t.status || "")).length;
+    out.push(`<div class="line"><div class="who">Tools<time>${hm(toolRun[0].at)}</time></div><details class="tools-run"><summary>${icon("chev")}${plural(toolRun.length, "call")}: ${esc(sum)}${fails ? ` <span style="color:var(--red)">· ${fails} failed</span>` : ""}</summary><ol>${toolRun.map(t => `<li class="${/fail|error/i.test(t.status || "") ? "fail" : ""}"><b>${esc(t.name || "tool")}</b><span>${esc(t.text || "")}</span></li>`).join("")}</ol></details></div>`);
+    toolRun = [];
+  };
+  for (const it of items) {
+    if (it.kind === "tool") { toolRun.push(it); continue; }
+    flushTools();
+    if (it.kind === "user") {
+      const task = firstUser && c.source === "gh-agent"; firstUser = false;
+      const long = (it.text || "").length > 500;
+      out.push(task
+        ? `<div class="line task"><div class="who">Task prompt<time>${hm(it.at)}</time></div><div class="body">${long ? `<details><summary style="cursor:pointer;color:var(--soft)">The prompt gh-agent sent (${Math.round(it.text.length / 100) / 10}k characters)</summary>${md(it.text)}</details>` : md(it.text)}</div></div>`
+        : `<div class="line me"><div class="who">You<time>${hm(it.at)}</time></div><div class="body">${md(it.text)}</div></div>`);
+    } else if (it.kind === "error") out.push(`<div class="line err"><div class="who">Error<time>${hm(it.at)}</time></div><div class="body">${md(it.text)}</div></div>`);
+    else out.push(`<div class="line"><div class="who">Agent<time>${hm(it.at)}</time></div><div class="body">${md(it.text)}</div></div>`);
+  }
+  flushTools();
+  return out.join("") || `<div class="empty">No messages yet.</div>`;
+}
+function composer(view, id, st) {
+  if (!canWrite()) return `<div class="locked">${me && me.login ? "This identity can read but not steer." : "Steering is available when you open the page over the tailnet as yourself."}</div>`;
+  if (id && st === "closed") return `<div class="locked">This agent has ended and its checkout is gone. ${view === "swarm" ? "Start a new conversation" : "Use Run again, or start a new agent"} to continue.</div>`;
+  const seg = [["steer", "Steer now"], ["queue", "Next turn"], ["interrupt", "Interrupt"]]
+    .map(([k, l]) => `<button type="button" data-behavior="${k}" aria-pressed="${AG.behavior === k}">${l}</button>`).join("");
+  const working = st === "running" || st === "ask";
+  return `<form class="compose" id="composeForm" data-view="${view}" data-id="${esc(id || "")}">
+    <label class="sr" for="composeText">Message</label>
+    <textarea id="composeText" placeholder="${view === "swarm" ? "Tell the swarm what to change…" : working ? "Steer this agent…" : "Pick this agent back up with a follow-up…"}">${esc(AG.draft[id || view] || "")}</textarea>
+    <div class="row">${view === "agents" && working ? `<div class="seg" role="group" aria-label="When to deliver">${seg}</div>` : ""}
+      <span class="hint">${view === "swarm" ? "The swarm agent can read the logbook and edit config and skills. It asks before deleting anything." : "Replies stay here. Ask the agent if you want it to post on GitHub."} ⌘↵ sends.</span>
+      <button class="btn primary" type="submit"${AG.sending ? ' aria-busy="true"' : ""}>${icon("pen")}${AG.sending ? "Sending…" : "Send"}</button></div>
+    ${AG.flash ? `<div class="msg${AG.flash.ok ? " ok" : ""}" role="status">${esc(AG.flash.text)}</div>` : ""}
+  </form>`;
+}
+function convPane(view, id) {
+  if (!id) {
+    if (view === "swarm") return `<section class="sheet convo"><header><div><h2>New swarm conversation</h2><div class="m">Start a manager agent that can change how the whole swarm works: repos, instructions, skills, limits.</div></div></header>
+      <div class="newchat">${composer("swarm", null, "idle")}</div></section>`;
+    return `<section class="sheet convo"><div class="empty" style="padding:28px 18px"><b>Pick an agent</b> to read what it's doing and steer it. Running agents take a message right away; finished ones resume from where they stopped.</div></section>`;
+  }
+  const c = AG.conv && AG.convId === id ? AG.conv : null;
+  const a = (AG.list || []).find(x => x.id === id) || {};
+  if (!c) return `<section class="sheet convo"><div style="padding:18px;display:grid;gap:12px">${AG.err ? `<div class="empty" style="color:var(--red)">${esc(AG.err)}</div>` : "<div class='sk'></div>".repeat(5)}</div></section>`;
+  const st = statusOf({...a, ...c, pending_permissions: (c.pending || []).length});
+  const run = data && data.finished.find(r => r.agent_id === id);
+  const repo = c.repo || a.repo, num = c.number || a.number;
+  const repoUrl = repo && `https://github.com/${repo}${num ? `/${run?.type === "Issue" ? "issues" : "pull"}/${num}` : ""}`;
+  const canRetry = canWrite() && view === "agents" && repo && num && st !== "running" && st !== "ask";
+  return `<section class="sheet convo">
+    <header><div><h2>${esc(agentName({...a, ...c, id}))}</h2>
+      <div class="m"><span class="st ${st}">${STATUS[st]}</span>${repoUrl ? `<span>${link(repoUrl, repo + (num ? "#" + num : ""))}</span>` : ""}${run ? `<span><a href="#/logbook/${run.seq}">Logbook No. ${String(run.seq).padStart(4, "0")}</a></span>` : ""}</div></div>
+      <div class="acts">${canWrite() && (st === "running" || st === "ask") ? `<button class="btn danger" type="button" data-act="stop" data-id="${esc(id)}">${icon("stop")}Stop</button>` : ""}${canRetry ? `<button class="btn${AG.armed && Date.now() - AG.armed < 6000 ? " danger" : ""}" type="button" data-act="retry" data-repo="${esc(repo)}" data-number="${esc(num)}" data-reason="${esc(c.reason || a.reason || "mention")}">${icon("retry")}${AG.armed && Date.now() - AG.armed < 6000 ? "Posts on GitHub. Click again" : "Run again"}</button>` : ""}</div></header>
+    ${(c.pending || []).map(p => `<div class="perm"><div><div class="what">Asking to use ${esc(p.tool || "a tool")}</div><code>${esc(p.detail || "")}</code></div>
+      ${canWrite() ? `<div class="acts"><button class="btn ok" type="button" data-act="permit" data-id="${esc(id)}" data-req="${esc(p.id)}" data-allow="1">Allow</button><button class="btn danger" type="button" data-act="permit" data-id="${esc(id)}" data-req="${esc(p.id)}" data-allow="0">Deny</button></div>` : ""}</div>`).join("")}
+    <div class="log" id="convLog">${transcript({...c, source: c.source || a.source})}</div>
+    ${composer(view, id, st)}
+  </section>`;
+}
+function viewAgents(view) {
+  const {id} = agentRoute() || {};
+  const title = view === "swarm" ? "Swarm chat" : "Agents";
+  const lede = view === "swarm" ? "Talk to one agent about the whole swarm instead of a single run. It works on this host with your models, not your Claude usage."
+    : "Read what any agent is doing and steer it. Your messages show in red here and in the logbook.";
+  return `<div class="head"><div><h1>${title}</h1><p class="lede">${lede}</p></div></div>
+    ${AG.err && !id ? `<div class="banner">${icon("flag")}${esc(AG.err)}</div>` : ""}
+    <div class="split${id ? " has-id" : ""}" id="agentSplit">${agentList(view, id)}<div><a class="back" href="#/${view}">← All ${view === "swarm" ? "conversations" : "agents"}</a><div id="convPane">${convPane(view, id)}</div></div></div>`;
+}
+// refresh only the parts that change, so a half-typed message survives polling
+function refreshAgents() {
+  const r = agentRoute(); if (!r) return;
+  const list = document.querySelector(".alist"); if (list) list.outerHTML = agentList(r.view, r.id);
+  const pane = $("#convPane"); if (!pane) return;
+  const ta = $("#composeText"), had = ta && document.activeElement === ta, sel = ta ? [ta.selectionStart, ta.selectionEnd] : null;
+  const log = $("#convLog"), atEnd = log ? (innerHeight + scrollY >= document.body.scrollHeight - 80) : true;
+  const openTools = [...document.querySelectorAll(".tools-run")].map(d => d.open);
+  pane.innerHTML = convPane(r.view, r.id);
+  document.querySelectorAll(".tools-run").forEach((d, i) => { if (openTools[i]) d.open = true; });
+  const t2 = $("#composeText"); if (t2 && had) { t2.focus(); t2.setSelectionRange(sel[0], sel[1]); }
+  if (atEnd && r.id) scrollTo(0, document.body.scrollHeight);
+}
+async function pollAgents(first) {
+  const r = agentRoute(); if (!r) return;
+  if (AG.convId !== r.id) { AG.convId = r.id; AG.conv = null; AG.flash = null; }
+  await Promise.all([loadAgents(first), r.id ? loadConv(r.id) : null]);
+  refreshAgents();
+  if (first && r.id) scrollTo(0, document.body.scrollHeight);
+}
+async function send(form) {
+  const ta = $("#composeText"), text = ta.value.trim(), view = form.dataset.view, id = form.dataset.id || null;
+  if (!text || AG.sending) return;
+  AG.sending = true; AG.flash = null; refreshAgents();
+  try {
+    if (view === "swarm") {
+      const res = await api("api/swarm", id ? {text, agent_id: id} : {text});
+      AG.draft[id || view] = ""; AG.flash = {ok: true, text: id ? "Sent. The reply appears here when it's ready." : "Started. Opening the conversation…"};
+      if (!id && res.agent_id) { AG.sending = false; await loadAgents(true); location.hash = `#/swarm/${res.agent_id}`; return; }
+    } else {
+      await api(`api/agents/${id}/message`, {text, behavior: AG.behavior});
+      AG.draft[id] = ""; AG.flash = {ok: true, text: {steer: "Sent. The agent sees it on its next step.", queue: "Queued for after the current turn.", interrupt: "Sent. The current turn was interrupted."}[AG.behavior] || "Sent."};
+    }
+    load();
+  } catch (e) { AG.flash = {ok: false, text: `Not sent: ${e.message}. Your text is kept.`}; }
+  AG.sending = false;
+  await pollAgents(false);
+}
+async function act(b) {
+  const a = b.dataset.act;
+  // a re-run posts on GitHub under the owner's account, so it takes a second click within 6 s
+  if (a === "retry" && !(AG.armed && Date.now() - AG.armed < 6000)) {
+    AG.armed = Date.now(); refreshAgents(); setTimeout(refreshAgents, 6100); return;
+  }
+  AG.armed = 0;
+  b.setAttribute("aria-busy", "true");
+  try {
+    if (a === "stop") await api(`api/agents/${b.dataset.id}/stop`, {});
+    if (a === "permit") await api(`api/agents/${b.dataset.id}/permission`, {request_id: b.dataset.req, allow: b.dataset.allow === "1"});
+    if (a === "retry") { const r = await api("api/runs/retry", {repo: b.dataset.repo, number: +b.dataset.number, reason: b.dataset.reason}); AG.flash = {ok: true, text: `Started ${r.unit || "a new run"}. It shows under Today in a few seconds.`}; }
+    if (a === "stop") AG.flash = {ok: true, text: "Stopped."};
+    if (a === "permit") AG.flash = {ok: true, text: b.dataset.allow === "1" ? "Allowed." : "Denied."};
+    load();
+  } catch (e) { AG.flash = {ok: false, text: `${a === "retry" ? "Couldn't start the run" : a === "stop" ? "Couldn't stop it" : "Couldn't answer"}: ${e.message}`}; }
+  await pollAgents(true);
+}
+// red-pen notes: what the owner told an agent, shown on the run it belongs to
+function notesFor(r) {
+  const ns = (data.steer || []).filter(n => (r.agent_id && n.agent_id === r.agent_id) || (!n.agent_id && n.repo === r.repo && n.number === r.number && ts(n.at) >= ts(r.started) && (!r.ended || ts(n.at) <= ts(r.ended))));
+  if (!ns.length) return "";
+  return `<div class="notes">${ns.slice(-3).map(n => `<div class="note-pen">${icon("pen")}${hm(n.at)} ${esc(n.kind === "stop" ? "You stopped it" : n.kind === "retry" ? "You ran it again" : `“${(n.text || "").slice(0, 140)}${(n.text || "").length > 140 ? "…" : ""}”`)}</div>`).join("")}</div>`;
+}
+
+/* ---------- repos, settings, skills ---------- */
+const MG = { cfg: null, cfgErr: null, edit: null, adding: false, msg: {}, busy: null, armed: null, skills: null, skillErr: null, skill: null, skillDraft: null, launch: null };
+const ST = { data: null, options: null, err: null, loading: false };
+const settingsBaselines = new WeakMap();
+const isOwner = () => !!(me && me.can_write);
+async function loadCfg() { try { MG.cfg = await api("api/config"); MG.cfgErr = null; } catch (e) { MG.cfgErr = e.message; } }
+async function loadSkills() { try { MG.skills = (await api("api/skills")).skills || []; MG.skillErr = null; } catch (e) { MG.skillErr = e.message; MG.skills = MG.skills || []; } }
+const segBtns = (name, opts, val) => `<div class="seg" role="radiogroup" aria-label="${esc(name)}">${opts.map(([v, l]) => `<button type="button" role="radio" data-seg="${esc(name)}" data-val="${esc(v)}" aria-pressed="${String(v) === String(val)}">${esc(l)}</button>`).join("")}</div>`;
+function trustedOf(cfg, repo) { const t = (cfg.repo_trusted_users || {})[repo]; return t === "@collaborators" ? {mode: "collab", list: ""} : Array.isArray(t) ? {mode: "list", list: t.join(", ")} : {mode: "global", list: ""}; }
+function repoForm(repo) {
+  const cfg = MG.cfg, isNew = !repo;
+  const auto = isNew ? false : (cfg.post_repos || []).includes(repo) || !!(cfg.patterns && cfg.patterns[repo] && cfg.patterns[repo].post);
+  const write = isNew ? false : (cfg.write_repos || []).includes(repo) || !!(cfg.patterns && cfg.patterns[repo] && cfg.patterns[repo].write);
+  const tr = isNew ? {mode: "list", list: me && me.gh ? me.gh : "your GitHub login"} : trustedOf(cfg, repo);
+  const pat = (cfg.patterns || {})[repo] || {};
+  const k = repo || "__new";
+  return `<form class="rform" data-repo="${esc(repo || "")}">
+    ${isNew ? `<label class="fl"><span>Repository</span><input name="repo" placeholder="owner/name" autocomplete="off" spellcheck="false" required pattern="[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"></label>` : ""}
+    <div class="fl"><span>When a run finishes</span>${segBtns("auto_post", [["false", "Save a draft"], ["true", "Post automatically"]], auto)}${pat.post ? `<em>Set by pattern <code>${esc(pat.post)}</code></em>` : ""}</div>
+    <div class="fl"><span>Code changes</span>${segBtns("write", [["false", "Read-only"], ["true", "Can push code"]], write)}${pat.write ? `<em>Set by pattern <code>${esc(pat.write)}</code></em>` : ""}</div>
+    <div class="fl"><span>Who can trigger it</span>${segBtns("trusted", [["collab", "All collaborators"], ["list", "Only these people"], ["global", "Global list"]], tr.mode)}
+      <input name="trusted_list" placeholder="GitHub logins, comma-separated" value="${esc(tr.list)}" ${tr.mode === "list" ? "" : "hidden"} spellcheck="false"></div>
+    <label class="fl"><span>Instructions for agents in this repo</span><textarea name="instructions" rows="5" placeholder="Build and test commands, conventions, what not to touch…">${esc(isNew ? "" : (cfg.repo_instructions || {})[repo] || "")}</textarea></label>
+    <div class="factions"><button class="btn primary" type="submit"${MG.busy === k ? ' aria-busy="true"' : ""}>${isNew ? "Add repo" : "Save"}</button><button class="btn" type="button" data-mg="cancel">Cancel</button>
+      ${isNew ? "" : `<span class="grow"></span><button class="btn danger" type="button" data-mg="remove" data-repo="${esc(repo)}">${MG.armed === repo ? "Stop watching? Click again" : "Stop watching"}</button>`}</div>
+    ${MG.msg[k] ? `<div class="fmsg${MG.msg[k].ok ? " ok" : ""}" role="status">${esc(MG.msg[k].text)}</div>` : ""}
+    <p class="fnote">Saved to <code>~/gh-agent/config.json</code> with a backup. Applies on the next poll.</p>
+  </form>`;
+}
+function repoLaunchForm() {
+  const {repo, text, pending, error} = MG.launch;
+  return `<div class="redit"><form id="repoLaunch" class="rform" data-repo-agent="${esc(repo)}" aria-busy="${pending}">
+    <label class="fl"><span>Task for the agent</span><textarea id="repoTask" name="text" rows="4" required maxlength="4000"${pending ? " readonly" : ""}>${esc(text)}</textarea></label>
+    <div class="factions"><button class="btn primary" type="submit"${pending ? " disabled" : ""}>${pending ? "Starting…" : "Start agent"}</button>
+      <button class="btn" type="button" data-mg="cancel-launch"${pending ? " disabled" : ""}>Cancel</button></div>
+    ${error ? `<div class="fmsg" role="alert">${esc(error)}</div>` : ""}
+  </form></div>`;
+}
+async function loadSettings() {
+  ST.loading = true;
+  try {
+    [ST.data, ST.options] = await Promise.all([api("api/settings"), api("api/agent-options")]);
+    ST.err = null;
+  } catch (e) {
+    ST.err = e.message;
+  } finally {
+    ST.loading = false;
+  }
+}
+function settingControl(entry, values) {
+  const key = entry.key, value = values[key], fixed = values[key + "__environment"] || entry.readonly, type = entry.type;
+  const label = esc(entry.label) + (entry.restart ? " · restart" : "") + (fixed ? " · set outside the dashboard" : "");
+  if (type === "secret") return `<label class="fl"><span>${label}</span><input name="${esc(key)}" type="password" autocomplete="new-password" placeholder="${value && value.set ? "Leave blank to keep the saved secret" : "Not connected"}" ${fixed ? "disabled" : ""}><em>${esc(entry.help)}</em></label>`;
+  if (type === "bool") return `<label class="chk"><input name="${esc(key)}" type="checkbox" ${value ? "checked" : ""} ${fixed ? "disabled" : ""}> ${esc(entry.label)}</label>`;
+  const val = Array.isArray(value) ? value.join(", ") : value ?? "";
+  return `<label class="fl"><span>${label}</span><input name="${esc(key)}" type="${type === "int" ? "number" : type === "url" ? "url" : "text"}" value="${esc(val)}" ${fixed ? "disabled" : ""}><em>${esc(entry.help)}</em></label>`;
+}
+const ROLE_DETAILS = {
+  read: ["Read-only runs", "Read-only runs answer people you have not trusted and use OpenCode’s deny-by-default rules."],
+  write: ["Write runs", "Write runs can edit code for trusted requesters and repositories."],
+  swarm: ["Swarm chat", "Swarm chat lets you talk to an agent about the entire swarm."],
+};
+
+function agentRoleControl(role, current, options) {
+  const saved = current || {};
+  const [title, description] = ROLE_DETAILS[role];
+  const harnesses = options.harnesses.filter(h => role !== "read" || options.read_harnesses.includes(h.id));
+  const accounts = options.accounts.filter(a => a.signed_in && a.harnesses.includes(saved.harness));
+  return `<fieldset class="role-card"><legend>${title}</legend><p>${description}</p>
+    <div class="fgrid">
+      <label class="fl"><span>Harness</span><select name="${role}_harness">
+        <option value="">Harness default</option>
+        ${harnesses.map(h => `<option value="${esc(h.id)}"${h.id === saved.harness ? " selected" : ""}>${esc(h.label)} · ${esc(h.id)}</option>`).join("")}
+      </select></label>
+      <label class="fl"><span>Model</span><input name="${role}_model" value="${esc(saved.model || "")}" placeholder="Harness default"></label>
+      <label class="fl"><span>Account</span><select name="${role}_account">
+        <option value="">Harness default</option>
+        ${accounts.map(a => `<option value="${esc(a.id)}"${a.id === saved.account ? " selected" : ""}>${esc(a.label)}</option>`).join("")}
+      </select></label>
+      <label class="fl"><span>Effort</span><select name="${role}_effort">
+        <option value="">Harness default</option>
+        ${options.efforts.map(e => `<option value="${esc(e)}"${e === saved.effort ? " selected" : ""}>${esc(e)}</option>`).join("")}
+      </select></label>
+    </div>
+    ${role !== "read" ? '<p class="fnote">Harnesses outside OpenCode use their own permission mode.</p>' : ""}
+  </fieldset>`;
+}
+const CONNECTION_TESTS = {
+  Access: [["TAILSCALE", "Test Tailscale"]],
+  Aperture: [["DASH_APERTURE_URL", "Test Aperture"]],
+  "Azure Foundry": [["FOUNDRY_ACCOUNT", "Test Foundry account"], ["DASH_MODELS_URL", "Test models service"]],
+  Notifications: [["POKE_API_KEY", "Check notification key"]],
+  GitHub: [["GITHUB_LOGIN", "Test GitHub CLI"]],
+  "AI agents": [["ORCHESTRATOR", "Test Orchestrator"]],
+};
+const AGENT_ROLES = ["read", "write", "swarm"];
+
+function settingsActions(group, canSave) {
+  const tests = (CONNECTION_TESTS[group] || []).map(([key, label]) =>
+    `<span class="setting-action"><button class="btn" type="button" data-stest="${key}">${label}</button>
+      <output class="fmsg" aria-live="polite"></output></span>`).join("");
+  return `<div class="factions settings-actions">${canSave ? `<span class="setting-action">
+    <button class="btn primary" type="submit">Save</button><output class="fmsg" aria-live="polite"></output></span>` : ""}${tests}</div>`;
+}
+
+function settingsGroup(group) {
+  const {schema, values} = ST.data;
+  const entries = schema.filter(e => e.group === group && !e.readonly);
+  const controls = entries.filter(e => !e.advanced).map(e => settingControl(e, values)).join("");
+  const advanced = entries.filter(e => e.advanced).map(e => settingControl(e, values)).join("");
+  const isAgents = group === "AI agents";
+  const options = ST.options || {};
+  const access = me?.auth === "tailscale" ? `Signed in through Tailscale as ${me.login}` : "Signed in with the admin token";
+  const detail = group === "Access" ? `${access}. ${values.DASH_OWNER_LOGIN ? "Owner login set." : "No owner login set."}`
+    : isAgents ? (options.error ? options.install : options.harnesses?.length ? "" : "No installed harnesses reported.")
+    : "";
+  const hasFields = entries.some(e => !values[e.key + "__environment"]);
+  const roles = ST.data.agents || {};
+  const agentFields = isAgents && options.harnesses?.length
+    ? AGENT_ROLES.map(role => agentRoleControl(role, roles[role], options)).join("") : "";
+  return `<section class="block"><header><h2>${esc(group)}</h2></header>
+    <form class="sheet sform settings-group" data-settings-group="${esc(group)}">
+      ${detail ? `<p class="settings-detail">${esc(detail)}</p>` : ""}
+      ${controls}${agentFields}
+      ${advanced ? `<details class="advanced"><summary>Advanced</summary><div class="sform">${advanced}</div></details>` : ""}
+      ${settingsActions(group, hasFields || Boolean(agentFields))}
+    </form></section>`;
+}
+
+function viewSettings() {
+  if (!isOwner()) return `<div class="head"><div><h1>Settings</h1><p class="lede">Enter the token from the admin token file named in the startup output.</p></div></div><div class="sheet"><form class="sform" id="signInForm"><label class="fl"><span>Admin token</span><input name="token" type="password" autocomplete="off" required></label><div class="factions"><button class="btn primary" type="submit">Sign in</button></div>${ST.err ? `<p class="fmsg" role="alert">${esc(ST.err)}</p>` : ""}</form></div>`;
+  if (!ST.data) return `<div class="head"><div><h1>Settings</h1></div></div>${ST.err ? `<div class="banner">${esc(ST.err)}</div>` : skeleton()}`;
+  const {schema, values} = ST.data;
+  const readonly = schema.filter(e => e.readonly);
+  return `<div class="head"><div><h1>Settings</h1><p class="lede">Connect your services and choose which agents run. Settings marked ‘restart’ apply after a restart.</p></div></div>
+    ${Object.keys(CONNECTION_TESTS).map(group => settingsGroup(group)).join("")}
+    ${readonly.length ? `<section class="block"><details class="sheet advanced settings-outside"><summary>Set outside the dashboard</summary><div class="sform">${readonly.map(e => settingControl(e, values)).join("")}</div></details></section>` : ""}`;
+}
+
+function settingsFormValues(form) {
+  const values = Object.fromEntries(new FormData(form));
+  for (const checkbox of form.querySelectorAll('input[type="checkbox"]:enabled')) values[checkbox.name] = checkbox.checked;
+  return values;
+}
+
+function settingsChanges(form) {
+  const baseline = settingsBaselines.get(form);
+  if (!baseline) return {};
+  return Object.fromEntries(Object.entries(settingsFormValues(form)).filter(([key, value]) => value !== baseline[key]));
+}
+
+function unsavedSettings() {
+  return [...document.querySelectorAll(".settings-group")].some(form => Object.keys(settingsChanges(form)).length);
+}
+
+function settingsFeedback(button, message, ok) {
+  const output = button.parentElement.querySelector("output");
+  output.textContent = message;
+  output.classList.toggle("ok", ok);
+}
+
+async function testSettingsConnection(button) {
+  button.disabled = true;
+  settingsFeedback(button, "Testing saved settings…", false);
+  try {
+    const result = await api("api/settings/test", {key: button.dataset.stest});
+    settingsFeedback(button, [result.status, result.next].filter(Boolean).join(". "), result.ok);
+  } catch (e) {
+    settingsFeedback(button, e.message, false);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function saveSettingsGroup(form) {
+  const group = form.dataset.settingsGroup, button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  const changes = settingsChanges(form), formValues = settingsFormValues(form);
+  if (!Object.keys(changes).length) {
+    settingsFeedback(button, "No changes", true);
+    return;
+  }
+  const open = form.querySelector(".advanced")?.open;
+  const fields = [...form.querySelectorAll("input:enabled, select:enabled")];
+  fields.forEach(field => field.disabled = true);
+  button.disabled = true;
+  settingsFeedback(button, "Saving…", false);
+  try {
+    let restart = [];
+    if (group === "AI agents") {
+      const roles = {};
+      for (const role of AGENT_ROLES) {
+        const keys = ["harness", "model", "account", "effort"];
+        if (keys.some(key => role + "_" + key in changes)) {
+          roles[role] = Object.fromEntries(keys.map(key => [key, formValues[role + "_" + key] || ""]));
+        }
+      }
+      ST.data.agents = (await api("api/agent-options", {roles})).agents;
+    } else {
+      const values = {};
+      for (const entry of ST.data.schema.filter(e => e.key in changes)) {
+        const value = changes[entry.key];
+        values[entry.key] = entry.type === "int" ? Number(value)
+          : entry.type === "list" ? value.split(",").map(part => part.trim()).filter(Boolean) : value;
+      }
+      const result = await api("api/settings", {values});
+      ST.data = result.settings;
+      restart = result.restart;
+      if ("DASH_TRUST_TAILSCALE_HEADERS" in values) {
+        location.reload();
+        return;
+      }
+    }
+    if (!form.isConnected) return;
+    const section = form.closest("section");
+    section.insertAdjacentHTML("afterend", settingsGroup(group));
+    const updated = section.nextElementSibling.querySelector("form");
+    section.remove();
+    if (open) updated.querySelector(".advanced").open = true;
+    settingsBaselines.set(updated, settingsFormValues(updated));
+    const saved = updated.querySelector('button[type="submit"]');
+    if (saved) {
+      settingsFeedback(saved, restart.length ? "Saved. Restart required." : "Saved", true);
+      saved.focus({preventScroll: true});
+    }
+  } catch (e) {
+    settingsFeedback(button, e.message, false);
+  } finally {
+    fields.forEach(field => field.disabled = false);
+    button.disabled = false;
+  }
+}
+
+function viewRepos() {
+  const c = data.config, wk = now() - 7 * 864e5, owner = isOwner() && MG.cfg;
+  const rows = data.repos.map(r => {
+    const mine = data.finished.filter(x => x.repo === r.repo);
+    const c7 = mine.filter(x => ts(x.ended || x.started) >= wk).reduce((s, x) => s + (x.cost_usd || 0), 0);
+    const tu = (c.repo_trusted_users || {})[r.repo];
+    const trusted = tu === "@collaborators" ? "All repo collaborators" : Array.isArray(tu) && tu.length ? tu.map(u => "@" + esc(u)).join(", ") : "Global trusted users";
+    const instr = (c.instructions_set || {})[r.repo], editing = MG.edit === r.repo;
+    const canLaunch = canWrite() && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r.repo);
+    const launching = canLaunch && MG.launch?.repo === r.repo;
+    return `<div class="repo" id="repo-${esc(r.repo.replace("/", "--"))}">
+      <div><h2>${link("https://github.com/" + r.repo, r.repo)}</h2>
+        <div class="flags"><span class="flag${r.auto_post ? " on" : ""}">${r.auto_post ? "Posts automatically" : "Drafts only"}</span><span class="flag${r.write ? " on" : ""}">${r.write ? "Can push code" : "Read-only"}</span></div></div>
+      <dl class="stats"><div><dt>Runs, 24h</dt><dd>${r.finished_24h}</dd></div><div><dt>Working</dt><dd>${r.running}</dd></div><div><dt>Last run</dt><dd>${r.last ? ago(r.last) : "—"}</dd></div><div><dt>7 days</dt><dd>${c7 ? "≈" + usd(c7) : "—"}</dd></div></dl>
+      ${editing && owner ? `<div class="redit">${repoForm(r.repo)}</div>` : `<dl class="who"><dt>Who can trigger it</dt><dd>${trusted}</dd><dt>Repo instructions</dt><dd>${instr == null ? "—" : instr ? "Set" : "None"}</dd><dt>Agent profiles</dt><dd><span class="mono">${esc(r.write ? c.write_agent : c.read_agent)}</span></dd>
+        ${owner || canLaunch ? `<dt></dt><dd class="factions">${canLaunch && !launching ? `<button class="btn primary" type="button" data-mg="launch" data-repo="${esc(r.repo)}"${MG.launch?.pending ? " disabled" : ""}>Start agent</button>` : ""}${owner ? `<button class="btn" type="button" data-mg="edit" data-repo="${esc(r.repo)}">${icon("pen")}Edit settings</button>` : ""}</dd>` : ""}</dl>`}
+      ${launching ? repoLaunchForm() : ""}
+    </div>`;
+  }).join("");
+  const S = MG.cfg || {}, models = S.models || [], cur = String(S.model || c.model || "").replace(/^aperture\//, "");
+  const settings = owner ? `<section class="block"><header><h2>Swarm settings</h2><span class="aside">Apply to every repo</span></header>
+    <form class="sheet sform" id="settingsForm">
+      <label class="fl"><span>Agents at once</span><input name="max_parallel" type="number" min="1" max="16" value="${esc(S.max_parallel)}"></label>
+      <label class="fl"><span>Time limit per run, minutes</span><input name="timeout_min" type="number" min="5" max="240" value="${S.timeout_seconds ? Math.round(S.timeout_seconds / 60) : ""}"></label>
+      <label class="fl"><span>Model</span><select name="model">${(models.includes(cur) ? models : [cur, ...models]).map(m => `<option${m === cur ? " selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
+      <fieldset class="fl"><legend>Start a run on</legend>${[["mention", "Mentions"], ["team_mention", "Team mentions"], ["review_requested", "Review requests"]].map(([v, l]) => `<label class="chk"><input type="checkbox" name="reasons" value="${v}"${(S.reasons || []).includes(v) ? " checked" : ""}> ${l}</label>`).join("")}</fieldset>
+      <div class="factions"><button class="btn primary" type="submit"${MG.busy === "__settings" ? ' aria-busy="true"' : ""}>Save settings</button>${MG.msg.__settings ? `<span class="fmsg${MG.msg.__settings.ok ? " ok" : ""}" role="status">${esc(MG.msg.__settings.text)}</span>` : ""}</div>
+    </form></section>` : "";
+  return `<div class="head"><div><h1>Repos</h1><p class="lede">${plural(data.repos.length, "repository", "repositories")} watched. The agents answer mentions and review requests here, using <span class="mono">${esc(c.model)}</span>, up to ${c.max_parallel} at once.</p></div>
+      ${owner && !MG.adding ? `<button class="btn primary" type="button" data-mg="add">Add a repo</button>` : ""}</div>
+    ${MG.cfgErr && isOwner() ? `<div class="banner">${icon("flag")}Can't load settings: ${esc(MG.cfgErr)}</div>` : ""}
+    ${MG.adding && owner ? `<section class="sheet redit" style="margin-bottom:22px"><header class="rhead"><h2>Watch a new repository</h2></header>${repoForm(null)}</section>` : ""}
+    <div class="sheet">${rows}</div>${settings}
+    ${owner ? "" : `<p class="note">Settings come from <code>~/gh-agent/config.json</code> on this host and apply on the next poll.</p>`}`;
+}
+async function launchRepoAgent(form) {
+  const launch = MG.launch;
+  if (!launch || launch.pending || launch.repo !== form.dataset.repoAgent) return;
+  launch.text = new FormData(form).get("text");
+  launch.pending = true;
+  launch.error = null;
+  rerender();
+  try {
+    const {agent_id} = await api("api/agents/start", {repo: launch.repo, text: launch.text});
+    MG.launch = null;
+    if (route() === "repos") location.hash = "#/agents/" + encodeURIComponent(agent_id);
+  } catch (e) {
+    launch.error = e.message;
+    launch.pending = false;
+    if (route() === "repos") rerender();
+  }
+}
+async function saveRepo(form) {
+  const repo = form.dataset.repo || form.repo.value.trim(), k = form.dataset.repo || "__new";
+  const seg = n => form.querySelector(`[data-seg="${n}"][aria-pressed="true"]`)?.dataset.val;
+  const tmode = seg("trusted"), list = form.trusted_list.value.split(/[\s,]+/).map(x => x.replace(/^@/, "")).filter(Boolean);
+  if (tmode === "list" && !list.length) { MG.msg[k] = {ok: false, text: "Add at least one GitHub login, or pick another option."}; return rerender(); }
+  MG.busy = k; MG.msg[k] = null; rerender();
+  try {
+    MG.cfg = await api("api/config/repo", {repo, auto_post: seg("auto_post") === "true", write: seg("write") === "true", trusted: tmode === "collab" ? "@collaborators" : tmode === "list" ? list : null, instructions: form.instructions.value.trim() || null});
+    MG.msg[k] = null; MG.msg[repo] = {ok: true, text: "Saved. Applies on the next poll."}; MG.edit = null; MG.adding = false; await load();
+  } catch (e) { MG.msg[k] = {ok: false, text: e.message}; }
+  MG.busy = null; rerender();
+}
+async function saveSettings(form) {
+  MG.busy = "__settings"; MG.msg.__settings = null; rerender();
+  try {
+    MG.cfg = await api("api/config/settings", {max_parallel: +form.max_parallel.value, timeout_seconds: +form.timeout_min.value * 60, model: form.model.value, reasons: [...form.querySelectorAll("[name=reasons]:checked")].map(x => x.value)});
+    MG.msg.__settings = {ok: true, text: "Saved. Applies on the next poll."}; await load();
+  } catch (e) { MG.msg.__settings = {ok: false, text: e.message}; }
+  MG.busy = null; rerender();
+}
+
+/* skills */
+const ROOTS = {opencode: ["Agent skills", "Used by gh-agent runs and Swarm chat (OpenCode)."], claude: ["Claude Code skills", "Used by Claude Code sessions on this host."]};
+function skillRoute() { const m = location.hash.match(/^#\/skills(?:\/(opencode|claude)\/([a-z0-9][a-z0-9-]{0,63}|__new))?/); return m ? {root: m[1] || null, name: m[2] || null} : null; }
+const roLabel = s => /claude\.ai|synced/i.test(s.note || "") ? "Synced" : /installer/i.test(s.note || "") ? "Installed" : /link/i.test(s.note || "") ? "Linked" : "Read-only";
+const TEMPLATE = n => `---\nname: ${n}\ndescription: One sentence on when an agent should use this skill.\n---\n\n# ${n}\n\nSteps the agent should follow.\n`;
+function viewSkills() {
+  const r = skillRoute() || {}, owner = isOwner();
+  if (!owner) return `<div class="head"><div><h1>Skills</h1></div></div><div class="sheet"><div class="empty">Skills are only shown to you, over the tailnet.</div></div>`;
+  if (!MG.skills) return `<div class="head"><div><h1>Skills</h1></div></div>${skeleton()}`;
+  if (r.name) return skillEditor(r.root, r.name);
+  const groups = Object.entries(ROOTS).map(([root, [h, sub]]) => {
+    const rows = MG.skills.filter(s => s.root === root).sort((a, b) => a.name.localeCompare(b.name));
+    return `<section class="block"><header><h2>${h} <span class="c">${rows.length}</span></h2><span class="aside">${sub}</span></header>
+      <div class="sheet">${rows.map(s => `<a class="srow" href="#/skills/${root}/${esc(s.name)}"><span class="nm">${esc(s.name)}${s.editable ? "" : ` <span class="flag">${roLabel(s)}</span>`}</span><span class="ds">${esc(s.description || "")}</span><span class="ag">${s.mtime ? ago(s.mtime) : ""}</span></a>`).join("") || `<div class="empty">No skills here yet.</div>`}</div></section>`;
+  }).join("");
+  return `<div class="head"><div><h1>Skills</h1><p class="lede">What the agents know how to do. Edit a skill here and the next run picks it up.</p></div>
+      <div class="hacts"><label class="btn" for="skillUpload">${icon("up")}Upload .md or .zip</label><input id="skillUpload" type="file" accept=".md,.zip" hidden>
+      <a class="btn primary" href="#/skills/opencode/__new">New skill</a></div></div>
+    ${MG.msg.__skills ? `<div class="banner${MG.msg.__skills.ok ? " okb" : ""}">${esc(MG.msg.__skills.text)}</div>` : ""}
+    ${MG.skillErr ? `<div class="banner">${icon("flag")}${esc(MG.skillErr)}</div>` : ""}${groups}`;
+}
+function skillEditor(root, name) {
+  const isNew = name === "__new", s = MG.skill && MG.skill.root === root && MG.skill.name === name ? MG.skill : null;
+  if (!isNew && !s) return `<div class="head"><div><a class="back" style="display:inline-flex" href="#/skills">← Skills</a><h1>${esc(name)}</h1></div></div>${skeleton()}`;
+  const text = MG.skillDraft != null ? MG.skillDraft : isNew ? TEMPLATE("new-skill") : s.skill_md, editable = isNew || s.editable;
+  return `<div class="head"><div><a class="back" style="display:inline-flex;margin-bottom:6px" href="#/skills">← Skills</a><h1>${isNew ? "New skill" : esc(name)}</h1>
+      <p class="lede">${esc(ROOTS[root][0])} · <span class="mono">${root === "opencode" ? "~/.config/opencode/skills" : "~/.claude/skills"}/${isNew ? "&lt;name&gt;" : esc(name)}/SKILL.md</span></p></div></div>
+    <form class="sheet skform" id="skillForm" data-root="${root}" data-name="${esc(name)}">
+      ${isNew ? `<div class="fl" style="padding:16px 18px 0"><span>Where</span>${segBtns("root", [["opencode", "Agent skills"], ["claude", "Claude Code skills"]], root)}</div>` : ""}
+      <label class="sr" for="skillText">SKILL.md</label>
+      <textarea id="skillText" spellcheck="false"${editable ? "" : " readonly"}>${esc(text)}</textarea>
+      ${s && s.files && s.files.length > 1 ? `<div class="sfiles">Other files: ${s.files.filter(f => f !== "SKILL.md").map(f => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
+      <div class="factions">${editable ? `<button class="btn primary" type="submit"${MG.busy === "__skill" ? ' aria-busy="true"' : ""}>${isNew ? "Create skill" : "Save"}</button>` : `<span class="fnote">${esc(s.note || "This skill is managed elsewhere and can't be edited here.")}</span>`}
+        <span class="grow"></span>${!isNew && editable ? `<button class="btn danger" type="button" data-mg="skill-delete">${MG.armed === "skill" ? "Move to trash? Click again" : "Delete"}</button>` : ""}</div>
+      ${MG.msg.__skill ? `<div class="fmsg${MG.msg.__skill.ok ? " ok" : ""}" role="status" style="padding:0 18px 14px">${esc(MG.msg.__skill.text)}</div>` : ""}
+    </form>`;
+}
+async function openSkill() {
+  const r = skillRoute(); if (!r) return;
+  if (!MG.skills) { await loadSkills(); rerender(); }
+  if (r.name && r.name !== "__new" && !(MG.skill && MG.skill.root === r.root && MG.skill.name === r.name)) {
+    try { MG.skill = await api(`api/skills/${r.root}/${r.name}`); } catch (e) { MG.msg.__skill = {ok: false, text: e.message}; MG.skill = {root: r.root, name: r.name, skill_md: "", editable: false, files: []}; }
+    rerender();
+  }
+}
+async function saveSkill(form) {
+  const text = $("#skillText").value, isNew = form.dataset.name === "__new";
+  const root = isNew ? (form.querySelector('[data-seg="root"][aria-pressed="true"]') || {}).dataset?.val || "opencode" : form.dataset.root;
+  const name = isNew ? ((text.match(/^name:\s*([a-z0-9][a-z0-9-]{0,63})\s*$/m) || [])[1]) : form.dataset.name;
+  if (!name) { MG.msg.__skill = {ok: false, text: "Give it a name in the frontmatter: lowercase letters, digits and dashes."}; return rerender(); }
+  MG.busy = "__skill"; MG.msg.__skill = null; MG.skillDraft = text; rerender();
+  try {
+    await api(`api/skills/${root}/${name}`, {skill_md: text});
+    MG.skillDraft = null; MG.skill = null; MG.msg.__skill = {ok: true, text: "Saved. The next run uses it."}; await loadSkills();
+    if (isNew) { MG.busy = null; location.hash = `#/skills/${root}/${name}`; return; }
+    await openSkill();
+  } catch (e) { MG.msg.__skill = {ok: false, text: e.message}; }
+  MG.busy = null; rerender();
+}
+async function uploadSkill(file) {
+  if (file.size > 2 * 1024 * 1024) { MG.msg.__skills = {ok: false, text: "That file is over 2 MB."}; return rerender(); }
+  const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(file); });
+  try { const r = await api("api/skills/upload", {root: "opencode", filename: file.name, content_b64: b64}); MG.msg.__skills = {ok: true, text: `Added ${r.name || file.name}.`}; await loadSkills(); }
+  catch (e) { MG.msg.__skills = {ok: false, text: `Upload failed: ${e.message}`}; }
+  rerender();
+}
+function rerender() { forceView = true; render(); }
+
+/* ---------- webhooks, Poke, escalation ---------- */
+const HK = { hooks: null, base: "", out: null, dels: null, notify: null, err: null, newSecret: null, newOutbound: null, adding: null, msg: {}, busy: null, armed: null };
+async function loadHooks() {
+  const [h, o, d, n] = await Promise.allSettled([api("api/hooks"), api("api/outbound"), api("api/deliveries"), api("api/notify")]);
+  HK.err = [h, o, d, n].find(r => r.status === "rejected")?.reason.message || null;
+  if (h.status === "fulfilled") { HK.hooks = h.value.hooks || []; HK.base = h.value.base_url || ""; } else { HK.hooks = HK.hooks || []; }
+  HK.out = o.status === "fulfilled" ? (o.value.outbound || []) : (HK.out || []);
+  HK.dels = d.status === "fulfilled" ? (d.value.deliveries || []) : (HK.dels || []);
+  HK.notify = n.status === "fulfilled" ? n.value : HK.notify;
+}
+const EVENTS = [["attention.urgent", "Needs you"], ["agent.permission", "Permission requests"], ["escalation", "Agent escalations"], ["run.problem", "Failed or blocked runs"], ["attention.fyi", "Smaller things"], ["run.finished", "Every finished run"]];
+function hookForm() {
+  const repos = (data.config.repos || []);
+  return `<form class="rform" id="hookForm" style="padding:16px 18px 18px">
+    <label class="fl"><span>Name</span><input name="name" required placeholder="Discord #agents" autocomplete="off"></label>
+    <div class="fl"><span>What it starts</span>${segBtns("action", [["swarm", "A swarm chat agent"], ["repo", "An agent in a repo"]], "swarm")}</div>
+    <label class="fl" id="hookRepo" hidden><span>Repository</span><select name="repo">${repos.map(r => `<option>${esc(r)}</option>`).join("")}</select></label>
+    <label class="fl"><span>Instructions for the agent</span><textarea name="prompt" rows="4" placeholder="Triage this report and reply with what you'd change.">Handle this request:\n\n{{body}}</textarea><em><code>{{body}}</code> is replaced by what the caller sent, marked as untrusted input.</em></label>
+    <div class="factions"><button class="btn primary" type="submit"${HK.busy === "hook" ? ' aria-busy="true"' : ""}>Create webhook</button><button class="btn" type="button" data-hk="cancel">Cancel</button></div>
+    ${HK.msg.hook ? `<div class="fmsg${HK.msg.hook.ok ? " ok" : ""}">${esc(HK.msg.hook.text)}</div>` : ""}
+  </form>`;
+}
+function outForm() {
+  return `<form class="rform" id="outForm" style="padding:16px 18px 18px">
+    <label class="fl"><span>Name</span><input name="name" required placeholder="Discord alerts" autocomplete="off"></label>
+    <label class="fl"><span>URL</span><input name="url" type="url" required placeholder="https://…" spellcheck="false"></label>
+    <fieldset class="fl"><legend>Send when</legend>${EVENTS.map(([v, l], i) => `<label class="chk"><input type="checkbox" name="events" value="${v}"${i < 3 ? " checked" : ""}> ${l}</label>`).join("")}</fieldset>
+    <div class="factions"><button class="btn primary" type="submit"${HK.busy === "out" ? ' aria-busy="true"' : ""}>Add outbound webhook</button><button class="btn" type="button" data-hk="cancel">Cancel</button></div>
+    ${HK.msg.out ? `<div class="fmsg${HK.msg.out.ok ? " ok" : ""}">${esc(HK.msg.out.text)}</div>` : ""}
+    <p class="fnote">Each request is signed with <code>X-Signature-256</code> so the receiver can check it came from here.</p>
+  </form>`;
+}
+function viewHooks() {
+  if (!isOwner()) return `<div class="head"><div><h1>Webhooks</h1></div></div><div class="sheet"><div class="empty">Webhooks are only shown to you, over the tailnet.</div></div>`;
+  if (!HK.hooks) return `<div class="head"><div><h1>Webhooks</h1></div></div>${skeleton()}`;
+  const P = (HK.notify && HK.notify.poke) || {};
+  const poke = `<section class="block"><header><h2>Poke</h2><span class="aside">How the swarm reaches you</span></header><div class="sheet pokebox">
+    ${P.configured ? `<div class="prow"><div><b>Send notifications to Poke</b><div class="sub2">Poke receives the titles, text, and links for the events you enable.</div></div>${segBtns("poke_enabled", [["true", "On"], ["false", "Off"]], P.enabled === true)}</div>
+      <div class="prow"><div><b>Urgent alerts</b><div class="sub2">Needs-you items and permission requests.</div></div>${segBtns("poke_urgent", [["true", "On"], ["false", "Off"]], P.urgent === true)}</div>
+      <div class="prow"><div><b>Agent escalations</b><div class="sub2">Messages from agents using needs-owner. These always appear under Today.</div></div>${segBtns("poke_escalation", [["true", "On"], ["false", "Off"]], P.escalation === true)}</div>
+      <div class="prow"><div><b>Hourly digest</b><div class="sub2">Other updates, at most once an hour when there is something to report.</div></div>${segBtns("poke_digest", [["true", "On"], ["false", "Off"]], P.digest === true)}</div>
+      <div class="prow"><div class="sub2">${P.last_sent ? `Last sent ${ago(P.last_sent)}.` : "Nothing sent yet."}</div><button class="btn" type="button" data-hk="poke-test"${P.enabled ? "" : " disabled"}>Send a test</button></div>`
+    : `<div class="prow"><div><b>Not connected yet.</b><div class="sub2">Save your Poke API key under Settings → Notifications.</div></div></div>`}
+    ${HK.msg.poke ? `<div class="fmsg${HK.msg.poke.ok ? " ok" : ""}" style="padding:0 18px 14px">${esc(HK.msg.poke.text)}</div>` : ""}</div></section>`;
+  const hooks = HK.hooks.map(h => `<div class="hrow">
+      <div><div class="t">${esc(h.name)}${h.enabled === false ? ' <span class="flag">Off</span>' : ""}</div>
+        <div class="m"><span>${h.action === "repo" ? `Agent in ${esc(h.repo)}` : "Swarm chat agent"}</span><span>${h.calls ? `${plural(h.calls, "call")}, last ${ago(h.last_called)}` : "Never called"}</span></div>
+        <code class="url">${esc(HK.base + h.id)}</code></div>
+      <div class="factions"><button class="btn" type="button" data-hk="toggle" data-id="${esc(h.id)}">${h.enabled === false ? "Turn on" : "Turn off"}</button><button class="btn" type="button" data-hk="rotate" data-id="${esc(h.id)}">New secret</button><button class="btn danger" type="button" data-hk="delete" data-id="${esc(h.id)}">${HK.armed === h.id ? "Delete? Click again" : "Delete"}</button></div>
+    </div>`).join("");
+  const outs = HK.out.map(o => `<div class="hrow">
+      <div><div class="t">${esc(o.name)}${o.enabled === false ? ' <span class="flag">Off</span>' : ""}</div>
+        <div class="m"><span>${o.kind === "poke" ? "Poke" : esc(o.url || "")}</span><span>${esc((o.events || []).map(e => (EVENTS.find(x => x[0] === e) || [, e])[1]).join(", "))}</span></div></div>
+      <div class="factions"><button class="btn danger" type="button" data-hk="out-delete" data-id="${esc(o.id)}">${HK.armed === "o" + o.id ? "Delete? Click again" : "Delete"}</button></div></div>`).join("");
+  const dels = (HK.dels || []).slice(0, 12).map(d => `<div class="drow"><span class="mono">${hm(d.at)}</span><span>${esc(d.target || d.kind || "")}</span><span>${esc(d.event || "")}</span><span class="${d.ok ? "okc" : "badc"}">${d.ok ? "Delivered" : esc(d.error || "Failed")}</span></div>`).join("");
+  return `<div class="head"><div><h1>Webhooks</h1><p class="lede">Start agents from other tools, and send the swarm's news out. Inbound hooks answer only on your tailnet.</p></div></div>
+    ${HK.err ? `<div class="banner">${icon("flag")}${esc(HK.err)}</div>` : ""}
+    ${poke}
+    <section class="block"><header><h2>Inbound <span class="c">${HK.hooks.length}</span></h2>${HK.adding === "hook" ? "" : `<button class="btn" type="button" data-hk="add-hook">New webhook</button>`}</header>
+      ${HK.newSecret ? `<div class="secret" role="status"><b>Copy this secret now. It won't be shown again.</b><code>${esc(HK.newSecret.secret)}</code>
+        <span class="sub2">Call it with <code>curl -X POST -H "X-Hook-Secret: …" --data-binary @body.json ${esc(HK.base + HK.newSecret.id)}</code>. For <code>X-Signature-256</code>, use the 32-byte SHA-256 digest of this secret as the HMAC-SHA256 key and prefix the hex signature with <code>sha256=</code>.</span>
+        <button class="btn" type="button" data-hk="copy">Copy secret</button><button class="btn" type="button" data-hk="hide-secret">Done</button></div>` : ""}
+      ${HK.msg.hook && !HK.adding ? `<div class="banner">${esc(HK.msg.hook.text)}</div>` : ""}
+      <div class="sheet">${HK.adding === "hook" ? hookForm() : ""}${hooks || (HK.adding === "hook" ? "" : `<div class="empty">No inbound webhooks yet. Create one to start agents from a script, a shortcut, or a bot on your tailnet.</div>`)}</div></section>
+    <section class="block"><header><h2>Outbound <span class="c">${HK.out.length}</span></h2>${HK.adding === "out" ? "" : `<button class="btn" type="button" data-hk="add-out">Add outbound webhook</button>`}</header>
+      ${HK.newOutbound ? `<div class="secret" role="status"><b>Copy this signing secret now.</b><code>${esc(HK.newOutbound)}</code>
+        <span class="sub2">Use this secret as the HMAC-SHA256 key when verifying the exact request bytes.</span>
+        <button class="btn" type="button" data-hk="copy-outbound">Copy secret</button><button class="btn" type="button" data-hk="hide-outbound">Done</button></div>` : ""}
+      ${HK.msg.out && !HK.adding ? `<div class="banner">${esc(HK.msg.out.text)}</div>` : ""}
+      <div class="sheet">${HK.adding === "out" ? outForm() : ""}${outs || (HK.adding === "out" ? "" : `<div class="empty">Nothing goes out yet besides Poke.</div>`)}</div></section>
+    <section class="block"><header><h2>Recent deliveries</h2></header><div class="sheet">${dels || `<div class="empty">Nothing sent yet.</div>`}</div></section>`;
+}
+async function hkAction(b) {
+  const a = b.dataset.hk, id = b.dataset.id;
+  const section = a.startsWith("poke") ? "poke" : a.includes("out") ? "out" : "hook";
+  HK.msg[section] = null;
+  try {
+    if (a === "add-hook" || a === "add-out") { HK.adding = a === "add-hook" ? "hook" : "out"; return rerender(); }
+    if (a === "cancel") { HK.adding = null; return rerender(); }
+    if (a === "hide-secret") { HK.newSecret = null; return rerender(); }
+    if (a === "hide-outbound") { HK.newOutbound = null; return rerender(); }
+    if (a === "copy" || a === "copy-outbound") {
+      await navigator.clipboard.writeText(a === "copy" ? HK.newSecret.secret : HK.newOutbound);
+      b.textContent = "Copied"; return;
+    }
+    if (a === "toggle") { const h = HK.hooks.find(x => x.id === id); await api(`api/hooks/${id}`, {enabled: h.enabled === false}); }
+    if (a === "rotate") { const r = await api(`api/hooks/${id}/rotate`, {}); HK.newSecret = {id, secret: r.secret}; }
+    if (a === "delete" || a === "out-delete") {
+      const key = a === "delete" ? id : "o" + id;
+      if (HK.armed !== key) { HK.armed = key; rerender(); setTimeout(() => { if (HK.armed === key) { HK.armed = null; rerender(); } }, 6000); return; }
+      HK.armed = null; await api(a === "delete" ? `api/hooks/${id}/delete` : `api/outbound/${id}/delete`, {});
+      if (a === "delete" && HK.newSecret?.id === id) HK.newSecret = null;
+    }
+    if (a === "poke-test") { await api("api/notify/test", {}); HK.msg.poke = {ok: true, text: "Test sent. Check Poke."}; }
+  } catch (e) { HK.msg[section] = {ok: false, text: e.message}; }
+  await loadHooks(); rerender();
+}
+async function saveHook(f) {
+  if (HK.busy) return;
+  const action = f.querySelector('[data-seg="action"][aria-pressed="true"]').dataset.val;
+  const form = new FormData(f);
+  HK.busy = "hook"; HK.msg.hook = null; rerender();
+  try { const r = await api("api/hooks", {name: form.get("name").trim(), action, repo: action === "repo" ? form.get("repo") : undefined, prompt: form.get("prompt")}); HK.newSecret = {id: r.hook.id, secret: r.secret}; HK.adding = null; await loadHooks(); }
+  catch (e) { HK.msg.hook = {ok: false, text: e.message}; }
+  HK.busy = null; rerender();
+}
+async function saveOut(f) {
+  if (HK.busy) return;
+  const form = new FormData(f);
+  HK.busy = "out"; HK.msg.out = null; rerender();
+  try { const r = await api("api/outbound", {name: form.get("name").trim(), kind: "webhook", url: form.get("url").trim(), events: form.getAll("events")}); HK.newOutbound = r.secret; HK.adding = null; await loadHooks(); }
+  catch (e) { HK.msg.out = {ok: false, text: e.message}; }
+  HK.busy = null; rerender();
+}
+async function setNotify(k, v) {
+  try { HK.notify = await api("api/notify", {[k]: v}); HK.msg.poke = {ok: true, text: "Saved."}; } catch (e) { HK.msg.poke = {ok: false, text: e.message}; }
+  rerender();
+}
+async function ackItem(key) {
+  try { await api("api/attention/ack", {key}); await load(); } catch (e) { alertBar = e.message; render(); }
+}
+let alertBar = null;
+
+/* ---------- models: Azure Foundry deployments and Aperture ---------- */
+const MD = { s: null, err: null, q: "", chat: pref("mdchat", "chat"), form: null, msg: null, busy: false, armed: null, timer: null, loading: false };
+async function loadModels(refresh) {
+  MD.loading = true;
+  try { MD.s = await api("api/models" + (refresh ? "?refresh=1" : "")); MD.err = null; }
+  catch (e) { MD.err = e.message; }
+  MD.loading = false;
+  clearTimeout(MD.timer);
+  if (MD.s && MD.s.jobs.some(j => j.status === "running")) MD.timer = setTimeout(async () => { if (route() === "models") { await loadModels(); rerender(); } }, 3000);
+}
+const isChat = m => m.caps.includes("chatCompletion") || m.caps.includes("responses");
+const vkey = v => String(v).match(/\d+/g)?.map(Number) || [];
+const vcmp = (a, b) => { const x = vkey(a), y = vkey(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+const mdDay = iso => iso ? new Date(iso).toLocaleDateString(undefined, {month: "short", day: "numeric", year: "numeric"}) : "";
+function modelGroups() {
+  const g = new Map();
+  for (const m of MD.s.catalog) { const k = m.format + "/" + m.name; if (!g.has(k)) g.set(k, []); g.get(k).push(m); }
+  return [...g.entries()].map(([k, vs]) => {
+    vs.sort((a, b) => vcmp(b.version, a.version));
+    const lead = vs.find(v => v.default_version) || vs[0];
+    const added = vs.map(v => v.added).filter(Boolean).sort().pop() || null;
+    return {k, name: lead.name, format: lead.format, versions: vs, lead, added, deployed: vs.some(v => v.deployed), chat: vs.some(isChat), caps: lead.caps, fp: vs.some(v => v.first_party)};
+  }).sort((a, b) => (b.added || "").localeCompare(a.added || "") || a.name.localeCompare(b.name));
+}
+const CAPS = {chatCompletion: "chat", responses: "responses", embeddings: "embeddings", imageGenerations: "images", audio: "audio", realtime: "realtime", completion: "completion"};
+function catalogRows() {
+  const q = MD.q.trim().toLowerCase();
+  // browsing shows only models sold by Azure (covered by Azure credit); a search also shows Marketplace ones, greyed out
+  const all = modelGroups().filter(g => (MD.chat !== "chat" || g.chat) && (q ? (g.name + " " + g.format).toLowerCase().includes(q) : g.fp))
+    .sort((a, b) => (b.fp - a.fp));
+  const shown = all.slice(0, 60);
+  const rows = shown.map(g => `<div class="hrow mrow${g.fp ? "" : " dim"}"${g.fp ? "" : ' title="Billed through Azure Marketplace, so Azure credit doesn\'t cover it"'}>
+      <div><div class="t">${esc(g.name)}${g.deployed ? ' <span class="flag on">Deployed</span>' : ""}${g.fp ? "" : ' <span class="flag">Marketplace · not on Azure credit</span>'}${g.lead.lifecycle && !/generallyavailable|stable/i.test(g.lead.lifecycle) ? ` <span class="flag">${esc(g.lead.lifecycle)}</span>` : ""}</div>
+        <div class="m"><span>${esc(g.format)}</span><span>v${esc(g.lead.version)}${g.versions.length > 1 ? ` (${g.versions.length} versions)` : ""}</span>${g.added ? `<span>Added ${esc(mdDay(g.added))}</span>` : ""}<span>${esc(g.caps.map(c => CAPS[c]).filter(Boolean).join(", "))}</span></div></div>
+      <div class="factions">${!g.fp || (MD.form && MD.form.k === g.k) ? "" : `<button class="btn" type="button" data-md="open" data-k="${esc(g.k)}">Deploy…</button>`}</div>
+      ${MD.form && MD.form.k === g.k ? deployForm(g) : ""}</div>`).join("");
+  return (rows || `<div class="empty">${q ? "No models match. Try another name, or show everything." : "No models sold by Azure here. Search to see Marketplace models."}</div>`) +
+    (all.length > shown.length ? `<div class="empty">Showing 60 of ${all.length}. Search to narrow it down.</div>` : "");
+}
+function deployForm(g) {
+  const f = MD.form, vs = g.versions.filter(x => x.first_party), v = vs.find(x => x.version === f.version) || vs[0];
+  const sku = v.skus.find(s => s.name === f.sku) || v.skus[0];
+  const provs = MD.s.providers.filter(p => !p.disabled);
+  return `<form class="rform dform" id="deployForm" data-k="${esc(g.k)}">
+    <div class="fgrid">
+      <label class="fl"><span>Version</span><select name="version">${vs.map(x => `<option value="${esc(x.version)}"${x.version === v.version ? " selected" : ""}>${esc(x.version)}${x.default_version ? " (default)" : ""}${x.deployed ? " · deployed" : ""}</option>`).join("")}</select></label>
+      <label class="fl"><span>Deployment type</span><select name="sku">${v.skus.map(s => `<option${s.name === sku.name ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+      <label class="fl"><span>Capacity</span><input name="capacity" type="number" min="1" max="${esc(sku.max || 100000)}" value="${esc(f.capacity || sku.default || 1)}" required><em>${sku.max ? `Up to ${sku.max}. ` : ""}Units of 1K tokens/min for most models.</em></label>
+      <label class="fl"><span>Deployment name</span><input name="name" value="${esc(f.name)}" required pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{1,63}" spellcheck="false" autocomplete="off"><em>Clients ask Aperture for this name.</em></label>
+      <label class="fl"><span>Aperture provider</span>${provs.length ? `<select name="provider">${provs.map(p => `<option value="${esc(p.key)}"${p.key === f.provider ? " selected" : ""}>${esc(p.name)}${p.name !== p.key ? ` (${esc(p.key)})` : ""}</option>`).join("")}</select>` : `<em>Couldn't read Aperture's providers.</em>`}</label>
+    </div>
+    <p class="fnote">Creates a ${esc(sku.name)} deployment of ${esc(g.name)} ${esc(v.version)} on ${esc(MD.s.target.name)}, waits for it to finish, then adds it to Aperture. Pay-as-you-go types cost nothing until used.</p>
+    <div class="factions"><button class="btn primary" type="submit"${MD.busy || !provs.length ? " disabled" : ""}>${MD.busy ? "Starting…" : "Deploy and add to Aperture"}</button><button class="btn" type="button" data-md="cancel">Cancel</button></div>
+    ${MD.msg && MD.msg.where === "form" ? `<div class="fmsg" role="alert">${esc(MD.msg.text)}</div>` : ""}
+  </form>`;
+}
+function deployRows() {
+  const rows = MD.s.deployments.slice().sort((a, b) => (b.created || "").localeCompare(a.created || "")).map(d => {
+    const inAp = d.aperture.length, armed = MD.armed === d.name;
+    return `<div class="hrow">
+      <div><div class="t">${esc(d.name)}${d.state && d.state !== "Succeeded" ? ` <span class="flag">${esc(d.state)}</span>` : ""}${d.first_party === false ? ' <span class="flag">Marketplace billing</span>' : ""}</div>
+        <div class="m"><span>${esc(d.model)} ${esc(d.version || "")}</span><span>${esc(d.sku || "")}${d.capacity ? ` × ${esc(d.capacity)}` : ""}</span>
+          <span class="${inAp ? "okc" : "badc"}">${inAp ? `In Aperture (${esc(d.aperture.join(", "))})` : "Not in Aperture"}</span>
+          ${d.retires ? `<span class="${new Date(d.retires) - Date.now() < 60 * 864e5 ? "badc" : ""}">Retires ${esc(mdDay(d.retires))}</span>` : ""}
+          ${d.newer ? `<span>Newer version: ${esc(d.newer)}</span>` : ""}</div></div>
+      <div class="factions">${inAp ? "" : `<button class="btn" type="button" data-md="ap-add" data-name="${esc(d.name)}">Add to Aperture</button>`}
+        <button class="btn danger" type="button" data-md="remove" data-name="${esc(d.name)}">${armed ? "Delete it and drop from Aperture? Click again" : "Remove"}</button></div></div>`;
+  }).join("");
+  const orphans = (MD.s.orphans || []).map(o => `<div class="hrow">
+      <div><div class="t">${esc(o.name)} <span class="flag">No deployment</span></div><div class="m"><span>Listed in Aperture (${esc(o.providers.join(", "))}) but not deployed on ${esc(MD.s.target ? MD.s.target.name : "Foundry")}, so requests for it fail.</span></div></div>
+      <div class="factions"><button class="btn danger" type="button" data-md="remove" data-name="${esc(o.name)}">${MD.armed === o.name ? "Drop from Aperture? Click again" : "Drop from Aperture"}</button></div></div>`).join("");
+  return rows + orphans || `<div class="empty">Nothing deployed yet.</div>`;
+}
+function jobRows() {
+  return MD.s.jobs.slice(0, 6).map(j => `<div class="hrow job">
+      <div><div class="t">${esc(j.title)} <span class="flag${j.status === "done" ? " on" : ""}${j.status === "failed" ? " bad" : ""}">${{running: "Working", done: "Done", failed: "Failed", unknown: "Interrupted"}[j.status] || esc(j.status)}</span></div>
+        <ol class="steps">${j.steps.map(s => `<li class="${s.ok === false ? "badc" : s.ok === null ? "" : ""}"><span class="mono">${hm(s.at)}</span> ${esc(s.text)}</li>`).join("")}</ol></div></div>`).join("");
+}
+function viewModels() {
+  if (!isOwner()) return `<div class="head"><div><h1>Models</h1></div></div><div class="sheet"><div class="empty">Model deployments are only shown to you, over the tailnet.</div></div>`;
+  if (!MD.s) return `<div class="head"><div><h1>Models</h1></div></div>${MD.err ? `<div class="banner">${icon("flag")}${esc(MD.err)}</div>` : skeleton()}`;
+  const t = MD.s.target, jobs = jobRows();
+  const disconnected = !t && !MD.s.connected && !MD.s.errors.length;
+  return `<div class="head"><div><h1>Models</h1><p class="lede">${t ? `Azure Foundry deployments on <b>${esc(t.name)}</b> (${esc(t.location || "")}) and the models Aperture offers. Deploying or removing here updates both.` : disconnected ? "Not connected. Add the Azure Foundry and Aperture settings to use model deployments." : "Azure Foundry deployments and the models Aperture offers."}</p></div>
+      <button class="btn" type="button" data-md="refresh"${MD.loading ? ' aria-busy="true"' : ""}>${icon("retry")}Refresh from Azure</button></div>
+    ${MD.err ? `<div class="banner">${icon("flag")}${esc(MD.err)}</div>` : ""}
+    ${MD.s.errors.map(e => `<div class="banner">${icon("flag")}${esc(e)}</div>`).join("")}
+    ${MD.msg && MD.msg.where === "top" ? `<div class="banner${MD.msg.ok ? " okb" : ""}">${esc(MD.msg.text)}</div>` : ""}
+    ${jobs ? `<section class="block"><header><h2>Activity</h2></header><div class="sheet">${jobs}</div></section>` : ""}
+    <section class="block"><header><h2>Deployed <span class="c">${MD.s.deployments.length}</span></h2><span class="aside">Remove takes it out of Aperture first, then deletes the deployment</span></header>
+      <div class="sheet">${deployRows()}</div></section>
+    <section class="block"><header><h2>Catalog <span class="c">${new Set(MD.s.catalog.filter(m => m.first_party).map(m => m.format + "/" + m.name)).size}</span></h2><span class="aside">Models sold by Azure, so your Azure credit covers them. Search to see Marketplace models too.</span></header>
+      <div class="tools"><div class="seg" role="group" aria-label="Kind">${[["chat", "Chat models"], ["all", "Everything"]].map(([k, l]) => `<button type="button" data-mdchat="${k}" aria-pressed="${MD.chat === k}">${l}</button>`).join("")}</div>
+        <label class="field">${icon("search")}<span class="sr">Search models</span><input id="mQ" type="search" placeholder="gpt, claude, deepseek, Meta…" value="${esc(MD.q)}" autocomplete="off"></label></div>
+      <div class="sheet" id="mList">${catalogRows()}</div></section>`;
+}
+function mdForm(k) {
+  const g = modelGroups().find(x => x.k === k);
+  const v = g.lead.first_party ? g.lead : g.versions.find(x => x.first_party), sku = v.skus.find(s => s.name === "GlobalStandard") || v.skus[0];
+  const taken = new Set(MD.s.deployments.map(d => d.name));
+  let name = g.name; if (taken.has(name)) name = `${g.name}-${v.version}`.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 64);
+  return {k, version: v.version, sku: sku.name, capacity: sku.default || 1, name, provider: MD.s.default_provider};
+}
+function readDeployForm(f) {
+  const fd = new FormData(f);
+  Object.assign(MD.form, {version: fd.get("version"), sku: fd.get("sku"), capacity: parseInt(fd.get("capacity"), 10) || 1, name: (fd.get("name") || "").trim(), provider: fd.get("provider")});
+}
+async function mdAction(b) {
+  const a = b.dataset.md, name = b.dataset.name;
+  if (a === "open") { MD.form = mdForm(b.dataset.k); MD.msg = null; return rerender(); }
+  if (a === "cancel") { MD.form = null; MD.msg = null; return rerender(); }
+  if (a === "refresh") { MD.loading = true; rerender(); await loadModels(true); return rerender(); }
+  MD.msg = null;
+  try {
+    if (a === "ap-add") await api("api/models/aperture-add", {deployment: name, provider: MD.s.default_provider});
+    if (a === "remove") {
+      if (MD.armed !== name) { MD.armed = name; rerender(); setTimeout(() => { if (MD.armed === name) { MD.armed = null; rerender(); } }, 6000); return; }
+      MD.armed = null; await api("api/models/remove", {deployment: name});
+    }
+  } catch (e) { MD.msg = {where: "top", ok: false, text: e.message}; }
+  await loadModels(); rerender();
+}
+async function submitDeploy(f) {
+  if (MD.busy) return;
+  readDeployForm(f);
+  const g = modelGroups().find(x => x.k === f.dataset.k);
+  MD.busy = true; MD.msg = null; rerender();
+  try {
+    await api("api/models/deploy", {model: g.name, format: g.format, version: MD.form.version, sku: MD.form.sku, capacity: MD.form.capacity, deployment: MD.form.name, provider: MD.form.provider});
+    MD.form = null; MD.msg = {where: "top", ok: true, text: `Deploying ${g.name}. Progress shows under Activity.`};
+  } catch (e) { MD.msg = {where: "form", ok: false, text: e.message}; }
+  MD.busy = false; await loadModels(); rerender();
+}
+
+/* ---------- render + routing ---------- */
+const route = () => (location.hash.match(/^#\/(today|logbook|repos|agents|swarm|skills|hooks|models|settings)/) || [, "today"])[1];
+let lastView = null, lastRoute = null, forceView = false;
+function render(full = true) {
+  document.querySelectorAll("nav.main a").forEach(a => a.dataset.v === route() ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  if (!data) { if (failed) $("#view").innerHTML = `<div class="banner">${icon("flag")}Can't reach the dashboard server on this host. Retrying every 5 seconds.</div>`; else $("#view").innerHTML = skeleton(); return; }
+  renderRail();
+  if (!full) { tick(); return; }
+  const v = route();
+  if (["agents", "swarm", "repos", "skills", "hooks", "models", "settings"].includes(v) && lastView === v && lastRoute === location.hash && !forceView) { return; }
+  forceView = false;
+  // keep the search box focused across re-renders
+  const focused = document.activeElement && document.activeElement.id, sel = focused === "fQ" ? $("#fQ").selectionStart : null;
+  $("#view").innerHTML = (failed ? `<div class="banner">${icon("flag")}Lost contact with ${data && data.host ? data.host : "this host"} ${ago(new Date(lastOk - skew).toISOString())}. Showing the last data received.</div>` : "") +
+    (v === "logbook" ? viewLogbook() : v === "repos" ? viewRepos() : v === "agents" || v === "swarm" ? viewAgents(v) : v === "skills" ? viewSkills() : v === "hooks" ? viewHooks() : v === "models" ? viewModels() : v === "settings" ? viewSettings() : viewToday());
+  if (focused === "fQ") { const i = $("#fQ"); i.focus(); i.setSelectionRange(sel, sel); }
+  document.title = (urgentItems().length ? `(${urgentItems().length}) ` : "") + ({today: "Today", logbook: "Logbook", repos: "Repos", agents: "Agents", swarm: "Swarm chat", skills: "Skills", hooks: "Webhooks", models: "Models"}[v]) + " · gh-agent";
+  if (v !== lastView) {
+    const active = $('nav.main a[aria-current="page"]');
+    const nav = active?.parentElement;
+    if (nav && nav.scrollWidth > nav.clientWidth) {
+      const bounds = active.getBoundingClientRect(), rail = nav.getBoundingClientRect();
+      if (bounds.left < rail.left) nav.scrollLeft += bounds.left - rail.left;
+      if (bounds.right > rail.right) nav.scrollLeft += bounds.right - rail.right;
+    }
+  }
+  lastView = v; lastRoute = location.hash;
+  if (v === "agents" || v === "swarm") pollAgents(true);
+  if (v === "repos" && isOwner() && !MG.cfg && !MG.cfgErr) loadCfg().then(rerender);
+  if (v === "skills" && isOwner()) openSkill();
+  if (v === "hooks" && isOwner() && !HK.hooks) loadHooks().then(rerender);
+  if (v === "models" && isOwner() && !MD.s && !MD.loading) loadModels().then(rerender);
+  if (v === "settings") {
+    for (const form of document.querySelectorAll(".settings-group")) settingsBaselines.set(form, settingsFormValues(form));
+    if (isOwner() && !ST.data && !ST.loading && !ST.err) loadSettings().then(() => { if (route() === "settings") rerender(); });
+  }
+}
+// 1 s tick: only the clocks move, so update them in place instead of re-rendering everything
+function tick() {
+  if (route() !== "today") return;
+  document.querySelectorAll(".run").forEach((el, i) => { const r = data.running[i]; const e = el.querySelector(".el"); if (r && e && r.started) e.textContent = dur(now() - ts(r.started)); });
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-kind]");
+  if (b) { ui.kind = b.dataset.kind; save("kind", ui.kind); render(); return; }
+  const bh = e.target.closest("[data-behavior]");
+  if (bh) { AG.behavior = bh.dataset.behavior; save("behavior", AG.behavior); document.querySelectorAll("[data-behavior]").forEach(x => x.setAttribute("aria-pressed", x === bh)); return; }
+  const sg = e.target.closest("[data-seg]");
+  if (sg) { e.preventDefault(); sg.parentElement.querySelectorAll("[data-seg]").forEach(x => x.setAttribute("aria-pressed", x === sg));
+    if (sg.dataset.seg === "action") { $("#hookRepo").hidden = sg.dataset.val !== "repo"; }
+    if (sg.dataset.seg.startsWith("poke_")) setNotify(sg.dataset.seg.slice(5), sg.dataset.val === "true");
+    if (sg.dataset.seg === "trusted") { const f = sg.closest("form"); f.trusted_list.hidden = sg.dataset.val !== "list"; if (!f.trusted_list.hidden) f.trusted_list.focus(); } return; }
+  const st = e.target.closest("[data-stest]");
+  if (st) { testSettingsConnection(st); return; }
+  const mdb = e.target.closest("[data-md]");
+  if (mdb) { mdAction(mdb); return; }
+  const mc = e.target.closest("[data-mdchat]");
+  if (mc) { MD.chat = mc.dataset.mdchat; save("mdchat", MD.chat); document.querySelectorAll("[data-mdchat]").forEach(x => x.setAttribute("aria-pressed", x === mc)); $("#mList").innerHTML = catalogRows(); return; }
+  const hk = e.target.closest("[data-hk]");
+  if (hk) { hkAction(hk); return; }
+  const ak = e.target.closest("[data-ack]");
+  if (ak) { ackItem(ak.dataset.ack); return; }
+  const mg = e.target.closest("[data-mg]");
+  if (mg) { mgAction(mg); return; }
+  const ab = e.target.closest("[data-act]");
+  if (ab) { act(ab); return; }
+  if (e.target.closest("a, .detail, summary")) return;
+  const en = e.target.closest(".entry");
+  if (en) { const k = en.dataset.k; open.has(k) ? open.delete(k) : open.add(k); render(); }
+});
+document.addEventListener("keydown", e => {
+  const en = e.target.closest && e.target.closest(".entry");
+  if (en && (e.key === "Enter" || e.key === " ") && e.target === en) { e.preventDefault(); en.click(); }
+});
+document.addEventListener("toggle", e => { if (e.target.matches("details.more")) save("fyi", e.target.open ? "1" : "0"); }, true);
+document.addEventListener("change", e => { if (e.target.id === "fRepo") { ui.repo = e.target.value; save("repo", ui.repo); render(); } });
+document.addEventListener("input", e => {
+  if (e.target.id === "fQ") { ui.q = e.target.value; render(); }
+  if (e.target.id === "mQ") { MD.q = e.target.value; $("#mList").innerHTML = catalogRows(); }
+  if (e.target.id === "composeText") { const f = e.target.form; AG.draft[f.dataset.id || f.dataset.view] = e.target.value; }
+  if (e.target.id === "repoTask" && MG.launch) MG.launch.text = e.target.value;
+  if (e.target.id === "skillText") MG.skillDraft = e.target.value;
+});
+document.addEventListener("submit", e => {
+  if (e.target.id === "composeForm") { e.preventDefault(); send(e.target); }
+  if (e.target.id === "repoLaunch") { e.preventDefault(); launchRepoAgent(e.target); }
+  if (e.target.matches("form.rform[data-repo]")) { e.preventDefault(); saveRepo(e.target); }
+  if (e.target.id === "settingsForm") { e.preventDefault(); saveSettings(e.target); }
+  if (e.target.matches(".settings-group")) { e.preventDefault(); saveSettingsGroup(e.target); }
+  if (e.target.id === "signInForm") { e.preventDefault(); (async () => { try { const out = await api("api/sign-in", {token: e.target.token.value}); me = await (await fetch("api/whoami", {cache: "no-store"})).json(); ST.err = null; rerender(); } catch (err) { ST.err = err.message; rerender(); } })(); }
+  if (e.target.id === "skillForm") { e.preventDefault(); saveSkill(e.target); }
+  if (e.target.id === "hookForm") { e.preventDefault(); saveHook(e.target); }
+  if (e.target.id === "outForm") { e.preventDefault(); saveOut(e.target); }
+  if (e.target.id === "deployForm") { e.preventDefault(); submitDeploy(e.target); }
+});
+document.addEventListener("change", e => { const df = e.target.closest && e.target.closest("#deployForm"); if (df && ["version", "sku"].includes(e.target.name)) { readDeployForm(df); if (e.target.name === "version") MD.form.sku = null; MD.form.capacity = null; rerender(); } });
+document.addEventListener("change", e => { if (e.target.id === "skillUpload" && e.target.files[0]) uploadSkill(e.target.files[0]); });
+document.addEventListener("change", e => {
+  if (!e.target.name?.endsWith("_harness") || !ST.options) return;
+  const role = e.target.name.slice(0, -8), select = e.target.form?.elements[role + "_account"];
+  if (!select) return;
+  select.replaceChildren(new Option("Harness default", ""));
+  for (const account of ST.options.accounts.filter(x => x.signed_in && x.harnesses.includes(e.target.value))) {
+    select.add(new Option(account.label, account.id));
+  }
+});
+async function mgAction(b) {
+  const a = b.dataset.mg;
+  if (a === "launch" && !MG.launch?.pending) {
+    MG.launch = {repo: b.dataset.repo, text: "", pending: false, error: null};
+    rerender();
+    $("#repoTask")?.focus();
+    return;
+  }
+  if (a === "cancel-launch" && !MG.launch?.pending) { MG.launch = null; return rerender(); }
+  if (a === "edit") { MG.edit = b.dataset.repo; MG.adding = false; if (!MG.cfg) await loadCfg(); return rerender(); }
+  if (a === "add") { MG.adding = true; MG.edit = null; if (!MG.cfg) await loadCfg(); rerender(); const i = document.querySelector('.rform [name="repo"]'); if (i) i.focus(); return; }
+  if (a === "cancel") { MG.edit = null; MG.adding = false; return rerender(); }
+  if (a === "remove" || a === "skill-delete") {
+    const key = a === "remove" ? b.dataset.repo : "skill";
+    if (MG.armed !== key) { MG.armed = key; rerender(); setTimeout(() => { if (MG.armed === key) { MG.armed = null; rerender(); } }, 6000); return; }
+    MG.armed = null;
+    try {
+      if (a === "remove") { MG.cfg = await api("api/config/repo/remove", {repo: key}); MG.edit = null; await load(); }
+      else { const f = $("#skillForm"); await api(`api/skills/${f.dataset.root}/${f.dataset.name}/delete`, {}); MG.skill = null; MG.msg.__skills = {ok: true, text: `Moved ${f.dataset.name} to the trash on this host.`}; await loadSkills(); location.hash = "#/skills"; return; }
+    } catch (e) { MG.msg[a === "remove" ? key : "__skill"] = {ok: false, text: e.message}; }
+    return rerender();
+  }
+}
+document.addEventListener("keydown", e => { if (e.target.id === "composeText" && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(e.target.form); } });
+function deepLink() { const m = location.hash.match(/^#\/logbook\/(\d+)/); if (m) open.add(String(+m[1])); return m && String(+m[1]); }
+addEventListener("beforeunload", e => {
+  if (unsavedSettings()) { e.preventDefault(); e.returnValue = ""; }
+});
+addEventListener("hashchange", e => {
+  if (lastView === "settings" && route() !== "settings" && unsavedSettings()
+      && !confirm("Leave Settings and discard unsaved edits?")) {
+    history.replaceState(null, "", e.oldURL);
+    return;
+  }
+  MG.skillDraft = null;
+  MG.msg.__skill = null;
+  const k = deepLink();
+  scrollTo(0, 0);
+  render();
+  if (k) focusEntry(k);
+});
+function focusEntry(k) { const el = document.querySelector(`.entry[data-k="${CSS.escape(k)}"]`); if (el) el.scrollIntoView({block: "center"}); }
+
+async function load() {
+  try {
+    const r = await fetch("api/status", {cache: "no-store"});
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    skew = Date.now() - Date.parse(d.now); if (Math.abs(skew) < 3000) skew = 0;
+    d.finished.sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0) || ts(b.started) - ts(a.started));
+    const keys = new Set(d.finished.map(x => String(x.seq ?? x.started)));
+    if (seen) { fresh = new Set([...keys].filter(k => !seen.has(k))); } seen = keys;
+    data = d; lastOk = Date.now(); failed = false;
+  } catch (e) { failed = true; }
+  render();
+  fresh.clear();
+}
+fetch("api/whoami", {cache: "no-store"}).then(r => r.ok ? r.json() : null).then(j => { me = j; if (data) { if (route() === "settings") rerender(); else renderRail(); if (agentRoute()) refreshAgents(); if (route() === "hooks" && isOwner()) loadHooks().then(rerender); if (route() === "models" && isOwner() && !MD.loading) loadModels().then(rerender);
+      if (["repos", "skills"].includes(route())) { if (route() === "repos" && isOwner()) loadCfg().then(rerender); else { rerender(); openSkill(); } } } }).catch(() => {});
+deepLink(); render(); load().then(() => { const k = deepLink(); if (k) focusEntry(k); });
+setInterval(load, 5000);
+setInterval(() => render(false), 1000);
+setInterval(() => { if (agentRoute() && !document.hidden && !AG.sending) pollAgents(false); }, 3000);
+</script>
+</body>
+</html>

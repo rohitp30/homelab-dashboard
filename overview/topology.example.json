@@ -1,0 +1,25 @@
+{
+  "hosts": [
+    {
+      "id": "service-host",
+      "label": "Service host",
+      "kind": "host",
+      "role": "Services",
+      "ts": "service-host.example-tailnet.ts.net",
+      "probes": ["192.0.2.10:443"],
+      "featured": ["overview", "status"]
+    },
+    {
+      "id": "agent-host",
+      "label": "Agent host",
+      "kind": "host",
+      "role": "Agents",
+      "ts": "agent-host.example-tailnet.ts.net",
+      "featured": ["agents"]
+    }
+  ],
+  "edges": [
+    {"from": "service-host", "to": "agent-host", "label": "Agent API", "via": "HTTPS"}
+  ],
+  "exclude_peers": []
+}

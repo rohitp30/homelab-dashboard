@@ -1,0 +1,8 @@
+[Unit]
+Description=Poll GitHub for agent notifications
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 %h/.local/share/homelab-dashboard/agent/gh_agent.py poll
+UMask=0077

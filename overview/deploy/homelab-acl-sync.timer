@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh the Homelab Tailscale policy snapshot
+
+[Timer]
+OnStartupSec=2min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

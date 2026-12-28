@@ -1,0 +1,6 @@
+[Unit]
+Description=Refresh the read-only access policy snapshot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/homelab-dashboard/overview/deploy/sync_acl.py

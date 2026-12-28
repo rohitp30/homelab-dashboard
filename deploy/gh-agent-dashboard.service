@@ -1,0 +1,19 @@
+[Unit]
+Description=Self-hosted homelab dashboard
+After=network-online.target
+
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:%h/.opencode/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+Environment=DASH_HOST=127.0.0.1
+Environment=DASH_PORT=8790
+EnvironmentFile=-%h/.config/homelab-dashboard/env
+WorkingDirectory=%h/homelab-dashboard
+ExecStart=/usr/bin/python3 %h/homelab-dashboard/dashboard.py
+Restart=on-failure
+RestartSec=5
+Nice=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

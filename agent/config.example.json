@@ -1,0 +1,30 @@
+{
+  "github_login": "",
+  "owner_name": "",
+  "repos": [],
+  "ignore_repos": [],
+  "reasons": ["mention", "team_mention", "review_requested"],
+  "mode": "draft",
+  "post_repos": [],
+  "write_repos": [],
+  "trusted_users": null,
+  "repo_trusted_users": {},
+  "repo_instructions": {},
+  "model": "",
+  "agents": {
+    "read": {},
+    "write": {},
+    "swarm": {}
+  },
+  "runner": "opencode",
+  "read_agent": "gh-agent",
+  "write_agent": "gh-agent-write",
+  "header": "From {owner}'s AI agent ({model})\n\n",
+  "agent_marks": [],
+  "branch_prefix": "agent/",
+  "max_parallel": 4,
+  "max_per_run": 10,
+  "timeout_seconds": 1800,
+  "max_diff_bytes": 400000,
+  "session_keep_days": 7
+}

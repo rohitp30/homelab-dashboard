@@ -1,0 +1,21 @@
+[Unit]
+Description=Models service for the gh-agent dashboard (Azure Foundry deploys + Aperture model list)
+After=network-online.target
+
+[Service]
+Type=simple
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=MODELS_HOST=127.0.0.1
+Environment=MODELS_PORT=8791
+# the service principal's az profile, kept apart from any personal az login
+Environment=AZURE_CONFIG_DIR=%h/.config/models-svc/az
+# FOUNDRY_ACCOUNT / FOUNDRY_RESOURCE_GROUP / FOUNDRY_APERTURE_PROVIDER (optional) go here
+EnvironmentFile=-%h/.config/models-svc/env
+WorkingDirectory=%h/homelab-dashboard
+ExecStart=/usr/bin/python3 %h/homelab-dashboard/models_service.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
