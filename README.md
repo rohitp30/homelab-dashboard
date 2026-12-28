@@ -55,7 +55,7 @@ Use the Settings pages for initial setup. Edit the files below when you need rep
 - The Hosts page under Settings lets you edit hosts. You can also create `topology.json` beside the settings file with [overview/topology.example.json](overview/topology.example.json) as a starting point. Set `OV_TOPOLOGY` for a different path. Hosts support labels, roles, Tailscale names, TCP probes, Checkmk names, Proxmox guests, featured pages, map visibility, positions, and edges.
 - Subscription account aliases under Settings, then AI agents, map the part of an email before `@` to a display label. You can also set `DASH_ACCOUNT_ALIASES`.
 - The repository contains the UI files, and the apps serve them directly. Edit [index.html](index.html), [overview/index.html](overview/index.html), and the related files under [overview/ui](overview/ui) to change labels, cards, navigation, and presentation.
-- Agents Dashboard uses the instructions in [agent/README.md](agent/README.md) to choose repositories, roles, runners, models, and posting behavior. Keep draft mode enabled while you adjust the trust settings.
+- Follow [agent/README.md](agent/README.md) to choose repositories, roles, runners, models, and posting behavior. Keep draft mode enabled while you adjust the trust settings.
 
 Leave unused integration values empty. Keep credentials in the environment file or Settings instead of committing them.
 
@@ -96,7 +96,7 @@ Use a read-only Proxmox API token with the `PVEAuditor` role. Configure Proxmox 
 
 ### GitHub agent loop
 
-The optional loop uses GitHub CLI and OpenCode profiles to poll selected repositories and save drafts. It can publish after review. Configure trusted users, repositories, roles, and posting in the dashboard and [agent loop guide](agent/README.md). A write agent can execute code under its service account. Restrict repository access and auto-posting.
+The optional loop uses GitHub CLI and OpenCode profiles to poll selected repositories and save drafts. It can publish after review. Configure trusted users, repositories, roles, and posting in Agents Dashboard and [agent loop guide](agent/README.md). A write agent can execute code under its service account. Restrict repository access and auto-posting.
 
 ## Run as systemd user services
 
