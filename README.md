@@ -1,6 +1,6 @@
 # Homelab Dashboard
 
-A customizable, self-hosted homelab dashboard template for service health, hosts, costs, and GitHub agent work. Run it with Python, then adapt the services, hosts, widgets, labels, and layout to your homelab.
+A customizable, self-hosted homelab dashboard template for service health, hosts, costs, and GitHub agent work. Run it with Python and adapt the services, hosts, widgets, labels, and layout to your homelab.
 
 ![Homelab overview showing host metrics, service checks, spending, and agent activity](docs/images/overview.png)
 
@@ -44,7 +44,7 @@ python3 dashboard.py
 
    Open [http://127.0.0.1:8792/](http://127.0.0.1:8792/) and use the admin token path printed for Homelab Overview. Configure connections in Settings. Add hosts on the Hosts page under Settings.
 
-Run `python3 demo.py` to start both apps with synthetic data and temporary state. The command prints the loopback URLs and demo token paths. Stop it with Ctrl+C. The demo uses ports that differ from 8790 and 8792.
+Run `python3 demo.py` to start both apps with synthetic data and temporary state. The command prints the loopback URLs and demo token paths. Stop it with Ctrl+C. The demo listens on separate ports instead of 8790 and 8792.
 
 ## Make it yours
 
@@ -53,7 +53,7 @@ Use the Settings pages for initial setup. Edit the files below when you need rep
 - Settings contains the Agents Dashboard integrations for Tailscale, Aperture, Azure Foundry, Poke notifications, GitHub, and agent roles. It also contains the Homelab Overview sources for Tailscale, Proxmox, Checkmk, Aperture, Azure costs, service status, Agents Dashboard, and access policy. The complete key lists are in [deploy/env.example](deploy/env.example) and [overview/deploy/env.example](overview/deploy/env.example).
 - Dashboard Settings writes `KEY=value` entries to the environment file at `~/.config/homelab-dashboard/env` with mode 0600. Set `HOMELAB_ENV_FILE` before startup to use another location. Values supplied by the process environment remain read-only in Settings.
 - The Hosts page under Settings lets you edit hosts. You can also create `topology.json` beside the settings file with [overview/topology.example.json](overview/topology.example.json) as a starting point. Set `OV_TOPOLOGY` for a different path. Hosts support labels, roles, Tailscale names, TCP probes, Checkmk names, Proxmox guests, featured pages, map visibility, positions, and edges.
-- Subscription account aliases under Settings, then AI agents, map the part of an email before `@` to a display label. You can also set `DASH_ACCOUNT_ALIASES`.
+- Under Settings, open AI agents and set Subscription account aliases to map the part of an email before `@` to a display label. You can also set `DASH_ACCOUNT_ALIASES`.
 - The repository contains the UI files, and the apps serve them directly. Edit [index.html](index.html), [overview/index.html](overview/index.html), and the related files under [overview/ui](overview/ui) to change labels, cards, navigation, and presentation.
 - Follow [agent/README.md](agent/README.md) to choose repositories, roles, runners, models, and posting behavior. Keep draft mode enabled while you adjust the trust settings.
 
@@ -76,7 +76,7 @@ The reference setup includes these integrations. Each integration is optional.
 
 ### Tailscale
 
-Keep Agents Dashboard bound to loopback and publish it with Tailscale Serve or a trusted proxy. In Settings, then Access, set the owner login. Enable Trust Tailscale identity headers only when Serve or the proxy is the only path to the listener. Any program on the dashboard host can fake these headers. If you lose access, use the loopback URL and the admin token file.
+Keep Agents Dashboard bound to loopback and publish it with Tailscale Serve or a trusted proxy. Set the owner login under Settings, then Access. Enable Trust Tailscale identity headers only when Serve or the proxy is the only path to the listener. Any program on the dashboard host can fake these headers. If you lose access, use the loopback URL and the admin token file.
 
 ```sh
 tailscale serve --bg http://127.0.0.1:8790
@@ -96,7 +96,7 @@ Use a read-only Proxmox API token with the `PVEAuditor` role. Configure Proxmox 
 
 ### GitHub agent loop
 
-The optional loop uses GitHub CLI and OpenCode profiles to poll selected repositories and save drafts. It can publish after review. Configure trusted users, repositories, roles, and posting in Agents Dashboard and [agent loop guide](agent/README.md). A write agent can execute code under its service account. Restrict repository access and auto-posting.
+The GitHub agent loop uses GitHub CLI and OpenCode profiles to poll selected repositories and save drafts. It can publish after review. Configure trusted users, repositories, roles, and posting in Agents Dashboard and [agent loop guide](agent/README.md). A write agent can execute code under its service account. Restrict repository access and auto-posting.
 
 ## Run as systemd user services
 
